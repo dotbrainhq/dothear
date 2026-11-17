@@ -8,9 +8,18 @@ import Foundation
 /// started: 2026-11-17T10:02:14+06:00
 /// duration: 31:04
 /// source: "Zoom"
+/// summary_by: "The local model"
 /// ---
 ///
 /// # Weekly sync
+///
+/// ## Summary
+///
+/// The order form goes live on Thursday.
+///
+/// ## Action items
+///
+/// - [ ] **Me:** Finish the pickup slots by Wednesday noon
 ///
 /// ## Marked moments
 ///
@@ -33,7 +42,20 @@ public enum MeetingFile {
         text += "started: \(stamp(meeting.started))\n"
         text += "duration: \(clock(meeting.duration))\n"
         if let source = meeting.source { text += "source: \(quoted(source))\n" }
+        if let summary = meeting.summary {
+            text += "summary_by: \(quoted(summary.writer))\n"
+            // Only there when the transcript left this Mac to be summarized.
+            if let company = summary.sentTo { text += "summary_sent_to: \(quoted(company))\n" }
+        }
         text += "---\n\n# \(oneLine(meeting.title))\n"
+
+        if let summary = meeting.summary {
+            text += "\n## Summary\n\n\(oneLine(summary.text))\n"
+            if !summary.actions.isEmpty {
+                text += "\n## Action items\n\n"
+                text += summary.actions.map(row).joined(separator: "\n") + "\n"
+            }
+        }
 
         let moments = meeting.markedLines
         if !moments.isEmpty {
@@ -65,9 +87,15 @@ public enum MeetingFile {
         var lines: [TranscriptLine] = []
         var moments: Set<String> = []
         var section = ""
+        var summary: [String] = []
+        var actions: [ActionItem] = []
         for row in rows[(close + 1)...] {
             if row.hasPrefix("## ") {
                 section = String(row.dropFirst(3))
+            } else if section == "Summary", !row.isEmpty {
+                summary.append(row)
+            } else if section == "Action items", let action = action(from: row) {
+                actions.append(action)
             } else if section == "Marked moments", row.hasPrefix("- ") {
                 moments.insert(String(row.dropFirst(2)))
             } else if section == "Transcript", let line = line(from: row) {
@@ -75,9 +103,15 @@ public enum MeetingFile {
             }
         }
         let marked = lines.filter { moments.contains(self.row($0)) }.map(\.id)
-        return Meeting(
+        var meeting = Meeting(
             title: title, started: started, duration: duration,
             source: fields["source"].map(unquoted), lines: lines, marked: Set(marked))
+        if let writer = fields["summary_by"].map(unquoted), !summary.isEmpty {
+            meeting.summary = MeetingSummary(
+                text: summary.joined(separator: " "), actions: actions, writer: writer,
+                sentTo: fields["summary_sent_to"].map(unquoted))
+        }
+        return meeting
     }
 
     // MARK: Rows
@@ -92,6 +126,21 @@ public enum MeetingFile {
             let speaker = Speaker(rawValue: String(match.2))
         else { return nil }
         return TranscriptLine(speaker: speaker, text: String(match.3), start: start, isFinal: true)
+    }
+
+    /// `- [ ] **Me:** Finish the pickup slots`, a task list any Markdown editor can tick.
+    private static func row(_ action: ActionItem) -> String {
+        let owner = action.owner.map { "**\($0.rawValue):** " } ?? ""
+        return "- [\(action.isDone ? "x" : " ")] \(owner)\(oneLine(action.text))"
+    }
+
+    private static func action(from row: String) -> ActionItem? {
+        guard let match = row.wholeMatch(of: /- \[( |x|X)\] (?:\*\*(Me|Them):\*\* )?(.+)/) else {
+            return nil
+        }
+        return ActionItem(
+            text: String(match.3), owner: match.2.flatMap { Speaker(rawValue: String($0)) },
+            isDone: match.1 != " ")
     }
 
     private static func oneLine(_ text: String) -> String {

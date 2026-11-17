@@ -3,8 +3,8 @@ import Foundation
 
 /// The speech model on disk: is it here, how big is it, fetch it, remove it, load it.
 public struct ModelStore: Sendable {
-    /// What a first download brings in, measured 2026-11-17. Shown before the download starts.
-    public static let approximateDownloadBytes = 493_000_000
+    /// What a first download brings in. Shown before the download starts.
+    public static var approximateDownloadBytes: Int { SpeechModel.current().approximateBytes }
 
     public struct Progress: Sendable {
         /// 0 to 1.
@@ -37,7 +37,8 @@ public struct ModelStore: Sendable {
         }
     }
 
-    private let version = AsrModelVersion.v3
+    public let model: SpeechModel
+    private var version: AsrModelVersion { model.version }
 
     /// The small second model that listens for the words on the person's list.
     static let wordModel = CtcModelVariant.ctc110m
@@ -49,7 +50,21 @@ public struct ModelStore: Sendable {
     /// both and changed no word that was heard right.
     static let wordThresholds = VocabularyBoostingSession.Thresholds(cbw: 2, minSimilarity: 0.6)
 
-    public init() {}
+    public init(model: SpeechModel = .current()) {
+        self.model = model
+    }
+
+    /// When the files arrived on this Mac, read from the folder itself.
+    public var downloaded: Date? {
+        guard isDownloaded else { return nil }
+        return (try? folder.resourceValues(forKeys: [.creationDateKey]))?.creationDate
+    }
+
+    public var wordModelDownloaded: Date? {
+        guard isWordModelDownloaded else { return nil }
+        let folder = CtcModels.defaultCacheDirectory(for: Self.wordModel)
+        return (try? folder.resourceValues(forKeys: [.creationDateKey]))?.creationDate
+    }
 
     public var folder: URL { AsrModels.defaultCacheDirectory(for: version) }
 

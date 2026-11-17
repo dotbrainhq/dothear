@@ -5,7 +5,7 @@ import Testing
 
 /// The real voice detector and the real speech model on a recorded sentence.
 /// Needs the model on disk (493 MB), so it is skipped on a Mac that has not downloaded it.
-@Suite(.enabled(if: ModelStore().isDownloaded))
+@Suite(.enabled(if: ModelStore(model: .standard).isDownloaded))
 struct RecordedAudioTests {
     private func play(_ samples: [Float]) -> AsyncStream<[Float]> {
         AsyncStream { sink in
@@ -23,7 +23,7 @@ struct RecordedAudioTests {
         let second = [Float](repeating: 0, count: SpeechAudio.sampleRate)
         let sentence = second + (try SpeechAudio.samples(fromFile: url)) + second + second
 
-        let loaded = try await ModelStore().load()
+        let loaded = try await ModelStore(model: .standard).load()
         let listener = Listener(transcriber: loaded.transcriber) { loaded.makeVoiceDetector() }
 
         var finals: [TranscriptLine] = []

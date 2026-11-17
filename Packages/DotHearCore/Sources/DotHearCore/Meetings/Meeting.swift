@@ -10,6 +10,8 @@ public struct Meeting: Sendable, Equatable {
     public var source: String?
     public private(set) var lines: [TranscriptLine]
     public private(set) var marked: Set<TranscriptLine.ID>
+    /// Nil until a writer has been asked for one.
+    public var summary: MeetingSummary?
 
     public init(
         title: String, started: Date, duration: TimeInterval = 0, source: String? = nil,
