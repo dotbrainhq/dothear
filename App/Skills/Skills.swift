@@ -61,6 +61,11 @@ final class Skills {
     var keepsOnThisMac: Bool {
         didSet { UserDefaults.standard.set(keepsOnThisMac, forKey: Self.lockKey) }
     }
+    /// Whether `dothear mcp` answers an agent. Off until the person turns it on, and the
+    /// lock above wins over it.
+    var letsAgentsRead: Bool {
+        didSet { UserDefaults.standard.set(letsAgentsRead, forKey: AgentAccess.agentsKey) }
+    }
     /// Read again whenever the person comes back: Apple Intelligence can be switched on meanwhile.
     private(set) var localModel = LocalWriter.state
     let connections: ConnectionLog = {
@@ -93,6 +98,7 @@ final class Skills {
         store = SkillStore(folder: folder)
         writer = WriterChoice(stored: defaults.string(forKey: Self.engineKey))
         keepsOnThisMac = defaults.bool(forKey: Self.lockKey)
+        letsAgentsRead = defaults.bool(forKey: AgentAccess.agentsKey)
         everywhereID = defaults.string(forKey: Self.everywhereKey) ?? Skill.plain.id
         reload()
         Task { agents = await AgentLocator().findAll() }

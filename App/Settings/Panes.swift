@@ -237,6 +237,9 @@ struct WordsPane: View {
 
 struct SummariesPane: View {
     @Environment(Skills.self) private var skills
+    @State private var commandLinked = CommandLineTool.isLinked
+    /// Why the command could not be added, in macOS's words.
+    @State private var commandTrouble: String?
 
     var body: some View {
         SettingsGroup(
@@ -278,6 +281,56 @@ struct SummariesPane: View {
             SettingsNote(
                 "With the local model, a summary is written as soon as a meeting ends. With your own agent, dotHear waits until you ask on the meeting's page, so a transcript is sent only when you say so."
             )
+        }
+        SettingsGroup(
+            title: "Let agents read your meetings",
+            about: "An agent can ask dotHear for a meeting when you tell it to. dotHear never sends anything by itself."
+        ) {
+            Toggle(
+                isOn: Binding(
+                    get: { skills.letsAgentsRead && !skills.keepsOnThisMac },
+                    set: { skills.letsAgentsRead = $0 })
+            ) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("MCP server")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(skills.keepsOnThisMac ? Tokens.ink3 : Tokens.ink)
+                    (Text("Add this command to your agent: ")
+                        + Text("dothear mcp").font(.system(size: 11.5, design: .monospaced)))
+                        .font(Tokens.small)
+                        .foregroundStyle(skills.keepsOnThisMac ? Tokens.ink3 : Tokens.ink2)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .tint(Tokens.ink)
+            .disabled(skills.keepsOnThisMac)
+            .padding(12)
+            .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Tokens.line, lineWidth: 1))
+            if skills.keepsOnThisMac {
+                SettingsNote("Off while everything is kept on this Mac. Change that under Privacy.")
+            }
+            if commandLinked {
+                SettingsNote("dothear is in Terminal.")
+            } else {
+                Button {
+                    commandTrouble = CommandLineTool.add()
+                    commandLinked = CommandLineTool.isLinked
+                } label: {
+                    Labeled("Add dothear to Terminal", icon: "terminal")
+                }
+                .buttonStyle(LineButtonStyle())
+                SettingsNote("macOS asks for your password, because /usr/local/bin belongs to the system.")
+                if let commandTrouble {
+                    Text(commandTrouble)
+                        .font(Tokens.small)
+                        .foregroundStyle(Tokens.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 
@@ -331,8 +384,8 @@ struct PrivacyPane: View {
             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Tokens.line, lineWidth: 1))
             if skills.keepsOnThisMac {
                 SettingsNote(
-                    lockedOut.map { "Off while this is on: \($0), your chosen writer." }
-                        ?? "Off while this is on: your own agents.")
+                    lockedOut.map { "Off while this is on: \($0), your chosen writer, and the MCP server." }
+                        ?? "Off while this is on: your own agents, MCP server.")
             }
         }
         SettingsGroup(title: "Audio") {
@@ -392,11 +445,18 @@ struct PrivacyPane: View {
                     SettingsLine(title: item.title, about: item.about) { when(item.date) }
                 }
                 ForEach(sent) { entry in
-                    SettingsLine(
-                        title: "Text sent to \(entry.to)",
-                        about:
-                            "Through \(entry.through), \(entry.times == 1 ? "once" : "\(entry.times) times"). Counted since this list was added."
-                    ) { when(entry.last) }
+                    let times = entry.times == 1 ? "once" : "\(entry.times) times"
+                    if entry.through == MeetingTools.logName {
+                        SettingsLine(
+                            title: "Meetings read by \(entry.to)",
+                            about: "Over MCP, \(times). Counted since this list was added."
+                        ) { when(entry.last) }
+                    } else {
+                        SettingsLine(
+                            title: "Text sent to \(entry.to)",
+                            about: "Through \(entry.through), \(times). Counted since this list was added."
+                        ) { when(entry.last) }
+                    }
                 }
                 if sent.isEmpty {
                     SettingsLine(

@@ -36,6 +36,15 @@ struct SettingsView: View {
 
     private var pane: SettingsPane { SettingsPane(rawValue: chosen) ?? .general }
 
+    /// `-settingsEnd YES` opens a pane scrolled to its last group, for a check of what is there.
+    private static var opensAtTheEnd: Bool {
+        #if DEBUG
+            UserDefaults.standard.bool(forKey: "settingsEnd")
+        #else
+            false
+        #endif
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
@@ -81,6 +90,7 @@ struct SettingsView: View {
                 .padding(EdgeInsets(top: 12, leading: 24, bottom: 24, trailing: 24))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .defaultScrollAnchor(Self.opensAtTheEnd ? .bottom : .top)
             .modifier(NoEdgeBand())
             .background(Tokens.ground.ignoresSafeArea())
         }
