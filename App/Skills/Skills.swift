@@ -2,11 +2,36 @@ import AppKit
 import DotHearCore
 import SwiftUI
 
-/// The person's skills, the agent that writes for them, and the skill on screen.
+/// Who does the writing step: nobody, the model on this Mac, or one of the person's agents.
+enum WriterChoice: Hashable {
+    case none, local
+    case agent(AgentCLI.Kind)
+
+    init(stored: String?) {
+        if stored == "local" {
+            self = .local
+        } else if let kind = stored.flatMap(AgentCLI.Kind.init) {
+            self = .agent(kind)
+        } else {
+            self = .none
+        }
+    }
+
+    var stored: String? {
+        switch self {
+        case .none: nil
+        case .local: "local"
+        case .agent(let kind): kind.rawValue
+        }
+    }
+}
+
+/// The person's skills, the one writer for the whole app, and the skill on screen.
 @Observable
 final class Skills {
     static let engineKey = "engine"
     static let everywhereKey = "everywhereSkill"
+    static let lockKey = "keepOnThisMac"
 
     /// A try-out on the Skills screen.
     enum Trial: Equatable {
@@ -25,11 +50,26 @@ final class Skills {
     }
     /// Set when a skill file could not be written or removed. Shown once, in plain words.
     var trouble: String?
-    /// The agent that writes for every skill. Nil until the person picks one: nothing
+    /// Who writes summaries and polished dictation. None until the person picks: nothing
     /// leaves this Mac before that.
-    var engine: AgentCLI.Kind? {
-        didSet { UserDefaults.standard.set(engine?.rawValue, forKey: Self.engineKey) }
+    var writer: WriterChoice {
+        didSet { UserDefaults.standard.set(writer.stored, forKey: Self.engineKey) }
     }
+    /// The Privacy lock: while it is on, no writer that sends text out is used.
+    var keepsOnThisMac: Bool {
+        didSet { UserDefaults.standard.set(keepsOnThisMac, forKey: Self.lockKey) }
+    }
+    /// Read again whenever the person comes back: Apple Intelligence can be switched on meanwhile.
+    private(set) var localModel = LocalWriter.state
+    let connections: ConnectionLog = {
+        #if DEBUG
+            // `-connectionsFile <path>` keeps a test run out of the person's own list.
+            if let path = UserDefaults.standard.string(forKey: "connectionsFile") {
+                return ConnectionLog(file: URL(filePath: path))
+            }
+        #endif
+        return ConnectionLog()
+    }()
     /// The skill for apps that have none of their own.
     var everywhereID: String {
         didSet { UserDefaults.standard.set(everywhereID, forKey: Self.everywhereKey) }
@@ -49,7 +89,8 @@ final class Skills {
             }
         #endif
         store = SkillStore(folder: folder)
-        engine = defaults.string(forKey: Self.engineKey).flatMap(AgentCLI.Kind.init)
+        writer = WriterChoice(stored: defaults.string(forKey: Self.engineKey))
+        keepsOnThisMac = defaults.bool(forKey: Self.lockKey)
         everywhereID = defaults.string(forKey: Self.everywhereKey) ?? Skill.plain.id
         reload()
         Task { agents = await AgentLocator().findAll() }
@@ -73,9 +114,35 @@ final class Skills {
     var selected: Skill { all.first { $0.id == selection } ?? .plain }
     var everywhere: Skill { all.first { $0.id == everywhereID } ?? .plain }
 
-    /// Nil until an agent is both chosen and still installed.
-    var rewriter: Rewriter? {
-        agents.first { $0.kind == engine }.map { Rewriter(cli: $0) }
+    /// Nil until a writer is chosen and can be used right now: the local model ready, or
+    /// the agent still installed and the lock off.
+    var rewriter: (any Writing)? {
+        switch writer {
+        case .none: return nil
+        case .local: return localModel == .ready ? LocalWriter() : nil
+        case .agent(let kind):
+            guard !keepsOnThisMac, let cli = agents.first(where: { $0.kind == kind }) else {
+                return nil
+            }
+            let connections = connections
+            return NotedWriter(Rewriter(cli: cli)) { name, company in
+                connections.note(through: name, to: company)
+            }
+        }
+    }
+
+    /// Why the chosen writer cannot write right now, in a few plain words. Nil when it can,
+    /// and when none is chosen.
+    var writerTrouble: String? {
+        guard rewriter == nil else { return nil }
+        switch writer {
+        case .none: return nil
+        case .local: return "The local model is not ready on this Mac"
+        case .agent(let kind):
+            return keepsOnThisMac
+                ? "\(kind.displayName) is off while everything is kept on this Mac"
+                : "\(kind.displayName) was not found on this Mac"
+        }
     }
 
     func skill(appName: String?, bundleID: String?) -> Skill {
@@ -85,6 +152,7 @@ final class Skills {
     /// Reads the folder again: the files can be edited in any other app.
     func reload() {
         own = store.all()
+        localModel = LocalWriter.state
     }
 
     // MARK: Changing skills
@@ -197,7 +265,9 @@ final class Skills {
         } catch {
             guard skill.id == selection else { return }
             trial = .failed(
-                "\(rewriter.cli.kind.displayName) did not answer. Check that it is signed in and online.")
+                rewriter.sendsTo == nil
+                    ? "The local model could not write this. Try again."
+                    : "\(rewriter.name) did not answer. Check that it is signed in and online.")
         }
     }
 

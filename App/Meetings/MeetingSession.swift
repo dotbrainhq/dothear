@@ -38,7 +38,9 @@ final class MeetingSession {
     private(set) var outcome: Outcome?
 
     private let library: Library
-    private let modelStore = ModelStore()
+    private var modelStore = ModelStore()
+    /// Told each time a meeting is saved for the first time after it ends.
+    var onSaved: ((URL) -> Void)?
     private var loaded: ModelStore.Loaded?
     private let mic = MicCapture()
     private let tap = SystemTap()
@@ -235,6 +237,7 @@ final class MeetingSession {
             if problem == .notSaved { problem = nil }
             library.reload(select: url)
             outcome = .saved(url)
+            onSaved?(url)
         } catch {
             unsaved = meeting
             problem = .notSaved
@@ -315,6 +318,13 @@ final class MeetingSession {
 
     /// Dictation uses the same loaded model, so it is only ever in memory once.
     var hasModel: Bool { loaded != nil || modelStore.isDownloaded }
+
+    /// The person picked another speech model in Settings. It is loaded at the next
+    /// meeting or dictation; one already running keeps the model it started with.
+    func speechModelChanged() {
+        modelStore = ModelStore()
+        if meeting == nil { loaded = nil }
+    }
 
     func loadedModel() async throws -> ModelStore.Loaded {
         if let loaded { return loaded }

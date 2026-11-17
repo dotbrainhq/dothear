@@ -16,13 +16,21 @@ struct DotHearApp: App {
         _skills = State(initialValue: skills)
         _dictation = State(
             initialValue: DictationSession(meetings: session, library: library, skills: skills))
+        // The local model writes a summary as soon as a meeting ends. An agent never does
+        // unasked: a transcript goes out only when the person says so, on the meeting's page.
+        session.onSaved = { url in
+            guard skills.writer == .local, let writer = skills.rewriter else { return }
+            library.summarize(url, with: writer)
+        }
     }
 
     var body: some Scene {
         Window("dotHear", id: "main") {
             MainView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills))
                 #if DEBUG
-                    .modifier(DebugOpening(session: session, dictation: dictation))
+                    .modifier(
+                        DebugOpening(
+                            session: session, dictation: dictation, library: library, skills: skills))
                 #endif
         }
         .windowStyle(.hiddenTitleBar)
@@ -48,6 +56,11 @@ struct DotHearApp: App {
             }
         }
         .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView()
+                .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills))
+        }
 
         #if DEBUG
             Window("Listening check", id: "listening-check") {
@@ -134,12 +147,16 @@ private struct MeetingCommands: View {
         }
     }
 
-    /// `-show panel` opens the panel in a window at launch; `-rehearse 40` runs a meeting;
-    /// `-dark YES` draws the app in dark mode.
+    /// `-show panel` opens the panel in a window at launch and `-show settings` the Settings
+    /// window (`-settingsPane privacy` picks the pane); `-rehearse 40` runs a meeting;
+    /// `-summarize YES` writes a summary of the open meeting; `-dark YES` draws dark mode.
     private struct DebugOpening: ViewModifier {
         let session: MeetingSession
         let dictation: DictationSession
+        let library: Library
+        let skills: Skills
         @Environment(\.openWindow) private var openWindow
+        @Environment(\.openSettings) private var openSettings
 
         func body(content: Content) -> some View {
             content.task {
@@ -148,6 +165,16 @@ private struct MeetingCommands: View {
                 }
                 let shown = UserDefaults.standard.string(forKey: "show") ?? ""
                 if shown.contains("panel") { openWindow(id: "panel-check") }
+                if shown.contains("settings") { openSettings() }
+                if UserDefaults.standard.bool(forKey: "summarize") {
+                    // The agents are looked for after launch; give that a moment.
+                    for _ in 0..<20 where skills.rewriter == nil {
+                        try? await Task.sleep(for: .milliseconds(250))
+                    }
+                    if let url = library.selection, let writer = skills.rewriter {
+                        library.summarize(url, with: writer)
+                    }
+                }
                 session.rehearseIfAsked()
                 dictation.rehearseIfAsked()
             }

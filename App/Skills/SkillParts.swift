@@ -35,19 +35,19 @@ struct SectionSwitch: View {
     }
 }
 
-/// "On this Mac only", until the person chose an agent to write for their skills.
-/// From then on it says where rewritten dictation goes.
+/// "On this Mac only", until the person chose an agent as the writer. From then on it
+/// says what goes to that agent's company.
 struct WhereWordsGo: View {
     @Environment(Skills.self) private var skills
 
     var body: some View {
-        if let provider = skills.rewriter?.cli.kind.provider {
+        if let provider = skills.rewriter?.sendsTo {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(Tokens.ok)
                     Text("Meetings stay on this Mac").font(Tokens.label).foregroundStyle(Tokens.ink)
                 }
-                Text("Dictation a skill rewrites goes to \(provider).")
+                Text("Polished dictation goes to \(provider). A summary goes there only when you ask for one.")
                     .font(Tokens.small)
                     .foregroundStyle(Tokens.ink2)
                     .fixedSize(horizontal: false, vertical: true)

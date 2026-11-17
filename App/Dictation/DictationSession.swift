@@ -188,11 +188,12 @@ final class DictationSession {
     private func shaped(_ said: String) async -> String {
         guard skill.rewrites else { return said }
         guard let rewriter = skills.rewriter else {
-            plainBecause = "No agent is chosen for \(skill.name)"
+            plainBecause = skills.writerTrouble ?? "No writer is chosen for \(skill.name)"
             return said
         }
-        let agent = rewriter.cli.kind.displayName
-        sentTo = agent
+        let agent = rewriter.name
+        // The pill says "On this Mac" unless the words really leave.
+        sentTo = rewriter.sendsTo == nil ? nil : agent
         defer { sentTo = nil }
         do {
             return try await rewriter.rewrite(said, with: skill)

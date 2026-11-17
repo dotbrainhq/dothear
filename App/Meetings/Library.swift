@@ -17,6 +17,10 @@ final class Library {
     /// The small model that checks for the person's own words: fine, on its way, or it failed.
     enum WordModel: Equatable { case ready, downloading, failed }
     private(set) var wordModel = WordModel.ready
+    /// The meetings a writer is reading right now.
+    private(set) var beingSummarized: Set<URL> = []
+    /// Why the last try at a summary failed, per meeting.
+    private(set) var summaryTrouble: [URL: String] = [:]
     var query = "" {
         didSet { keepSelectionInView() }
     }
@@ -95,6 +99,40 @@ final class Library {
         NSWorkspace.shared.open(store.folder)
     }
 
+    // MARK: Summaries
+
+    /// Asks the writer for a summary and saves it into the meeting's file.
+    func summarize(_ url: URL, with writer: any Writing) {
+        guard !beingSummarized.contains(url),
+            let meeting = meetings.first(where: { $0.url == url })?.meeting
+        else { return }
+        beingSummarized.insert(url)
+        summaryTrouble[url] = nil
+        Task {
+            defer { beingSummarized.remove(url) }
+            do {
+                let summary = try await Summarizer(writer: writer).summarize(meeting)
+                // Read again: a mark may have changed while the writer worked, and a meeting
+                // renamed or deleted meanwhile is left alone.
+                guard var fresh = meetings.first(where: { $0.url == url })?.meeting else { return }
+                fresh.summary = summary
+                write(fresh, over: url, failing: "The summary could not be saved.", keepingSelection: true)
+            } catch {
+                summaryTrouble[url] =
+                    writer.sendsTo == nil
+                    ? "The local model could not write it. Try again."
+                    : "\(writer.name) did not answer. Check that it is signed in and online, then try again."
+            }
+        }
+    }
+
+    func setDone(_ isDone: Bool, action index: Int, in saved: MeetingStore.Saved) {
+        var meeting = saved.meeting
+        guard meeting.summary?.actions.indices.contains(index) == true else { return }
+        meeting.summary?.actions[index].isDone = isDone
+        write(meeting, over: saved.url, failing: "The action item could not be saved.")
+    }
+
     // MARK: The word list
 
     /// A plain text file beside the meetings, so it is as much the person's as they are.
@@ -130,6 +168,19 @@ final class Library {
         }
     }
 
+    /// Writes the word list from Settings. False when the file could not be written.
+    func saveWords(_ text: String) -> Bool {
+        do {
+            try FileManager.default.createDirectory(
+                at: store.folder, withIntermediateDirectories: true)
+            try text.write(to: wordsFile, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            trouble = "The word list could not be saved."
+            return false
+        }
+    }
+
     func downloadWordModel() {
         wordModel = .downloading
         Task {
@@ -142,10 +193,14 @@ final class Library {
         }
     }
 
-    private func write(_ meeting: Meeting, over url: URL, failing words: String) {
+    private func write(
+        _ meeting: Meeting, over url: URL, failing words: String, keepingSelection: Bool = false
+    ) {
         do {
             // The lines get new identities when read back, so keep the same one selected by file.
-            reload(select: try store.save(meeting, replacing: url))
+            // A summary that arrives while another meeting is open must not pull the page away.
+            let written = try store.save(meeting, replacing: url)
+            reload(select: keepingSelection && selection != url ? nil : written)
         } catch {
             trouble = words
         }

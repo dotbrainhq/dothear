@@ -1,0 +1,404 @@
+import DotHearCore
+import SwiftUI
+
+// MARK: General
+
+struct GeneralPane: View {
+    @Environment(Library.self) private var library
+    @Environment(MeetingSession.self) private var session
+
+    var body: some View {
+        SettingsGroup(
+            title: "Meetings folder",
+            about: "Each meeting is one plain Markdown file here. Any app can read them."
+        ) {
+            Text(library.store.folder.shortPath)
+                .font(Tokens.body)
+                .foregroundStyle(Tokens.ink)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+            HStack(spacing: 8) {
+                Button("Choose another folder") { library.chooseFolder() }
+                    .buttonStyle(LineButtonStyle())
+                    .disabled(session.meeting != nil)
+                Button {
+                    library.showFolder()
+                } label: {
+                    Labeled("Show in Finder", icon: "folder")
+                }
+                .buttonStyle(LineButtonStyle())
+            }
+            if session.meeting != nil {
+                SettingsNote("The folder can be changed once this meeting has ended.")
+            }
+        }
+        SettingsGroup(title: "Shortcuts", about: "These work from any app.") {
+            VStack(spacing: 0) {
+                SettingsLine(title: "Start a meeting") { Kbd("⌃⌥M") }
+                SettingsLine(title: "Mark a moment", about: "While a meeting is being heard.") {
+                    Kbd("⌃⌥K")
+                }
+                SettingsLine(
+                    title: "Dictate", about: "Hold to talk, or tap to keep listening."
+                ) { Kbd(DictationSession.keys) }
+            }
+        }
+    }
+}
+
+// MARK: Speech model
+
+/// One download at a time, started only by the person.
+@Observable
+final class SpeechDownload {
+    private(set) var running: SpeechModel?
+    private(set) var fraction = 0.0
+    private(set) var failed: SpeechModel?
+
+    func start(_ model: SpeechModel, then done: @escaping () -> Void) {
+        guard running == nil else { return }
+        running = model
+        fraction = 0
+        failed = nil
+        Task {
+            do {
+                try await ModelStore(model: model).download { progress in
+                    Task { @MainActor in self.fraction = max(self.fraction, progress.fraction) }
+                }
+                running = nil
+                done()
+            } catch {
+                running = nil
+                failed = model
+            }
+        }
+    }
+}
+
+struct SpeechPane: View {
+    @Environment(MeetingSession.self) private var session
+    @AppStorage(SpeechModel.key) private var stored = ""
+    @State private var download = SpeechDownload()
+    /// Bumped after a download so the rows read the disk again.
+    @State private var looked = 0
+
+    private var chosen: SpeechModel { SpeechModel(rawValue: stored) ?? .current() }
+
+    var body: some View {
+        SettingsGroup(
+            title: "The model that turns speech into text",
+            about:
+                "Both run on this Mac only and understand the same 25 European languages. Speech never leaves this Mac with either."
+        ) {
+            ForEach(SpeechModel.allCases) { model in
+                let store = ModelStore(model: model)
+                let isHere = store.isDownloaded
+                Choice(
+                    title: model == .ultra ? "\(model.name), recommended" : model.name,
+                    about: model.about,
+                    note: state(of: model, isHere: isHere),
+                    isOn: model == chosen
+                ) {
+                    stored = model.rawValue
+                    session.speechModelChanged()
+                } extra: {
+                    if !isHere, download.running == nil {
+                        Button {
+                            download.start(model) {
+                                looked += 1
+                                session.speechModelChanged()
+                            }
+                        } label: {
+                            Labeled(
+                                download.failed == model ? "Try again" : "Download",
+                                icon: "arrow.down.to.line")
+                        }
+                        .buttonStyle(LineButtonStyle())
+                        .padding(.top, 6)
+                    } else if download.running == model {
+                        ProgressView(value: download.fraction)
+                            .tint(Tokens.ink)
+                            .frame(maxWidth: 260)
+                            .padding(.top, 6)
+                            .accessibilityLabel("Downloading \(model.name)")
+                    }
+                }
+                .id("\(model.rawValue) \(looked)")
+            }
+            SettingsNote(
+                "A change counts from the next meeting or dictation. One that is running keeps the model it started with."
+            )
+        }
+    }
+
+    private func state(of model: SpeechModel, isHere: Bool) -> String {
+        let megabytes = model.approximateBytes / 1_000_000
+        if download.running == model {
+            return "Downloading, \(Int(download.fraction * 100)) percent of about \(megabytes) MB"
+        }
+        if download.failed == model {
+            return "The download stopped. Check the internet connection."
+        }
+        return isHere
+            ? "Downloaded, \(megabytes) MB on this Mac"
+            : "Not downloaded yet. About \(megabytes) MB, fetched once."
+    }
+}
+
+// MARK: Word list
+
+struct WordsPane: View {
+    @Environment(Library.self) private var library
+    @State private var text = ""
+    @State private var saved = ""
+    @State private var hasWordModel = ModelStore().isWordModelDownloaded
+
+    private var count: Int { WordList.words(in: text).count }
+
+    var body: some View {
+        SettingsGroup(
+            title: "Words dotHear should spell your way",
+            about:
+                "Names, products and terms it keeps getting wrong. One per line, three letters or more, up to \(WordList.limit)."
+        ) {
+            TextEditor(text: $text)
+                .font(.system(size: 13))
+                .foregroundStyle(Tokens.ink)
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .frame(height: 220)
+                .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Tokens.line, lineWidth: 1))
+                .accessibilityLabel("Word list")
+            HStack(spacing: 10) {
+                Button("Save") {
+                    if library.saveWords(text) { saved = text }
+                }
+                .buttonStyle(InkButtonStyle(big: false))
+                .disabled(text == saved)
+                Text(
+                    count == WordList.limit
+                        ? "\(count) words, the most the list holds"
+                        : "\(count) of \(WordList.limit) words"
+                )
+                .font(Tokens.small)
+                .monospacedDigit()
+                .foregroundStyle(Tokens.ink2)
+                Spacer(minLength: 0)
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([library.wordsFile])
+                } label: {
+                    Labeled("Show file", icon: "folder")
+                }
+                .buttonStyle(LineButtonStyle())
+                .disabled(!FileManager.default.fileExists(atPath: library.wordsFile.path))
+            }
+            SettingsNote(
+                "Saved as \(WordList.fileName) in your meetings folder. A change counts from the next meeting or dictation."
+            )
+        }
+        SettingsGroup(
+            title: "The word model",
+            about:
+                "A second, smaller model checks each sentence against your list. It runs on this Mac only."
+        ) {
+            if library.wordModel == .downloading {
+                SettingsNote("Downloading. Your list counts from the first meeting after it finishes.")
+            } else if hasWordModel || ModelStore().isWordModelDownloaded {
+                SettingsNote(
+                    "Downloaded, about \(ModelStore.approximateWordModelBytes / 1_000_000) MB on this Mac.")
+            } else {
+                SettingsNote(
+                    library.wordModel == .failed
+                        ? "The download stopped. Check the internet connection. Until it is here, your list is not used."
+                        : "Not downloaded yet, so your list is not used. About \(ModelStore.approximateWordModelBytes / 1_000_000) MB, fetched once."
+                )
+                Button {
+                    library.downloadWordModel()
+                } label: {
+                    Labeled(
+                        library.wordModel == .failed ? "Try again" : "Download",
+                        icon: "arrow.down.to.line")
+                }
+                .buttonStyle(LineButtonStyle())
+            }
+        }
+        .onChange(of: library.wordModel) { hasWordModel = ModelStore().isWordModelDownloaded }
+        .onAppear {
+            let onDisk = (try? String(contentsOf: library.wordsFile, encoding: .utf8)) ?? ""
+            text = onDisk
+            saved = onDisk
+        }
+    }
+}
+
+// MARK: Summaries
+
+struct SummariesPane: View {
+    @Environment(Skills.self) private var skills
+
+    var body: some View {
+        SettingsGroup(
+            title: "Who writes summaries and polished dictation",
+            about: "One writer for the whole app. Until you pick one, nothing is rewritten and nothing leaves this Mac."
+        ) {
+            Choice(
+                title: "The local model",
+                about: "Apple's on-device model. Runs on this Mac and works offline.",
+                note: localNote,
+                isOn: skills.writer == .local,
+                isOff: skills.localModel == .notOnThisMac && skills.writer != .local
+            ) { skills.writer = .local }
+
+            ForEach(AgentCLI.Kind.allCases, id: \.self) { kind in
+                let isFound = skills.agents.contains { $0.kind == kind }
+                if isFound || skills.writer == .agent(kind) {
+                    Choice(
+                        title: kind.displayName,
+                        about: "Your own agent, already signed in on this Mac.",
+                        note: agentNote(kind, isFound: isFound),
+                        isOn: skills.writer == .agent(kind),
+                        isOff: (skills.keepsOnThisMac || !isFound) && skills.writer != .agent(kind)
+                    ) { skills.writer = .agent(kind) }
+                }
+            }
+            if skills.agents.isEmpty {
+                SettingsNote(
+                    "dotHear also looks for Claude Code and Codex, and found neither on this Mac.")
+            }
+
+            Choice(
+                title: "No one",
+                about: "Transcripts only. Dictation pastes your exact words.",
+                isOn: skills.writer == .none
+            ) { skills.writer = .none }
+        }
+        SettingsGroup(title: "When a summary is written") {
+            SettingsNote(
+                "With the local model, a summary is written as soon as a meeting ends. With your own agent, dotHear waits until you ask on the meeting's page, so a transcript is sent only when you say so."
+            )
+        }
+    }
+
+    private var localNote: String {
+        switch skills.localModel {
+        case .ready: "Ready. Nothing is sent anywhere."
+        case .notOnThisMac: "Not available: it needs macOS 26 or later on a Mac with Apple Intelligence."
+        case .turnedOff: "Turn on Apple Intelligence in System Settings to use it."
+        case .gettingReady: "macOS is still getting the model ready. It will work once that finishes."
+        }
+    }
+
+    private func agentNote(_ kind: AgentCLI.Kind, isFound: Bool) -> String {
+        if !isFound { return "No longer found on this Mac." }
+        if skills.keepsOnThisMac {
+            return "Off while everything is kept on this Mac. Change that under Privacy."
+        }
+        return "Sends the text to \(kind.provider)."
+    }
+}
+
+// MARK: Privacy
+
+struct PrivacyPane: View {
+    @Environment(Skills.self) private var skills
+    @State private var sent: [ConnectionLog.Entry] = []
+
+    var body: some View {
+        @Bindable var skills = skills
+        SettingsGroup(title: "Sending text out") {
+            Toggle(isOn: $skills.keepsOnThisMac) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Keep everything on this Mac")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Tokens.ink)
+                    Text(
+                        "No text is handed to an agent. Listening, your word list and the local model keep working, because they never leave this Mac."
+                    )
+                    .font(Tokens.small)
+                    .foregroundStyle(Tokens.ink2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .tint(Tokens.ok)
+            .padding(12)
+            .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Tokens.line, lineWidth: 1))
+            if skills.keepsOnThisMac {
+                SettingsNote(
+                    lockedOut.map { "Off while this is on: \($0), your chosen writer." }
+                        ?? "Off while this is on: your own agents.")
+            }
+        }
+        SettingsGroup(title: "Audio") {
+            SettingsNote(
+                "Audio is never saved. dotHear turns speech into text as it hears it and keeps only the text, in your meetings folder."
+            )
+        }
+        SettingsGroup(
+            title: "Connections dotHear has made",
+            about: "Everything that has gone out from, or come in to, this Mac because of dotHear."
+        ) {
+            VStack(spacing: 0) {
+                ForEach(downloads, id: \.title) { item in
+                    SettingsLine(title: item.title, about: item.about) { when(item.date) }
+                }
+                ForEach(sent) { entry in
+                    SettingsLine(
+                        title: "Text sent to \(entry.to)",
+                        about:
+                            "Through \(entry.through), \(entry.times == 1 ? "once" : "\(entry.times) times"). Counted since this list was added."
+                    ) { when(entry.last) }
+                }
+                if sent.isEmpty {
+                    SettingsLine(
+                        title: "No text has been sent to an agent",
+                        about: "Counted since this list was added."
+                    ) { EmptyView() }
+                }
+            }
+        }
+        .onAppear { sent = skills.connections.entries() }
+    }
+
+    private var lockedOut: String? {
+        if case .agent(let kind) = skills.writer { return kind.displayName }
+        return nil
+    }
+
+    private struct Download {
+        let title: String
+        let about: String
+        let date: Date
+    }
+
+    private var downloads: [Download] {
+        var found: [Download] = []
+        for model in SpeechModel.allCases {
+            if let date = ModelStore(model: model).downloaded {
+                found.append(
+                    Download(
+                        title: "\(model.name) downloaded",
+                        about: "From huggingface.co, once. Nothing was sent.", date: date))
+            }
+        }
+        if let date = ModelStore().wordModelDownloaded {
+            found.append(
+                Download(
+                    title: "Word model downloaded",
+                    about: "From huggingface.co, once. Nothing was sent.", date: date))
+        }
+        return found.sorted { $0.date > $1.date }
+    }
+
+    private func when(_ date: Date) -> some View {
+        Text(date.formatted(date: .abbreviated, time: .omitted))
+            .font(Tokens.small)
+            .monospacedDigit()
+            .foregroundStyle(Tokens.ink2)
+    }
+}

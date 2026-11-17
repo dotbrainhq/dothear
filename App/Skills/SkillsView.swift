@@ -109,6 +109,8 @@ struct SkillsView: View {
 private struct SkillPage: View {
     let skill: Skill
     @Environment(Skills.self) private var skills
+    @Environment(\.openSettings) private var openSettings
+    @AppStorage(SettingsPane.key) private var settingsPane = SettingsPane.general.rawValue
     @Environment(DictationSession.self) private var dictation
     @State private var draft: String
     @State private var isAskingToDelete = false
@@ -249,20 +251,15 @@ private struct SkillPage: View {
 
     @ViewBuilder private var writer: some View {
         if skill.rewrites {
-            @Bindable var skills = skills
-            VStack(alignment: .leading, spacing: 6) {
-                Picker("Written by", selection: $skills.engine) {
-                    Text("No one yet").tag(AgentCLI.Kind?.none)
-                    ForEach(AgentCLI.Kind.allCases, id: \.self) { kind in
-                        if skills.agents.contains(where: { $0.kind == kind }) {
-                            Text(kind.displayName).tag(Optional(kind))
-                        } else if skills.engine == kind {
-                            Text("\(kind.displayName), not found").tag(Optional(kind))
-                        }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Text(writerName).font(Tokens.body).foregroundStyle(Tokens.ink)
+                    Button(skills.writer == .none ? "Choose in Settings" : "Change in Settings") {
+                        settingsPane = SettingsPane.summaries.rawValue
+                        openSettings()
                     }
+                    .buttonStyle(LineButtonStyle())
                 }
-                .labelsHidden()
-                .fixedSize()
                 Text(writerNote)
                     .font(Tokens.small)
                     .foregroundStyle(Tokens.ink2)
@@ -274,19 +271,26 @@ private struct SkillPage: View {
         }
     }
 
+    private var writerName: String {
+        switch skills.writer {
+        case .none: "No one yet"
+        case .local: "The local model"
+        case .agent(let kind): kind.displayName
+        }
+    }
+
     private var writerNote: String {
         if let rewriter = skills.rewriter {
-            let kind = rewriter.cli.kind
+            guard let company = rewriter.sendsTo else {
+                return "Rewrites what you dictate with this skill on this Mac. Nothing leaves it. Every skill and every summary uses the same writer."
+            }
             return
-                "Sends what you dictate with this skill to \(kind.provider), through \(kind.displayName) on this Mac and its own sign-in. Every skill uses the same writer."
+                "Sends what you dictate with this skill to \(company), through \(rewriter.name) on this Mac and its own sign-in. Every skill and every summary uses the same writer."
         }
-        if skills.engine != nil {
-            return "That agent is no longer on this Mac. Until one is chosen, your exact words are pasted."
+        if let trouble = skills.writerTrouble {
+            return "\(trouble). Until that changes, your exact words are pasted."
         }
-        if skills.agents.isEmpty {
-            return "dotHear looks for Claude Code and Codex and found neither. Until one is installed and chosen, your exact words are pasted."
-        }
-        return "Choose your own agent to write with this skill. Until then your exact words are pasted, and nothing leaves this Mac."
+        return "Choose the local model or your own agent to write with this skill. Until then your exact words are pasted, and nothing leaves this Mac."
     }
 
     // MARK: Instructions
