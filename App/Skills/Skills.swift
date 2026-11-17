@@ -31,7 +31,7 @@ enum WriterChoice: Hashable {
 final class Skills {
     static let engineKey = "engine"
     static let everywhereKey = "everywhereSkill"
-    static let lockKey = "keepOnThisMac"
+    static let lockKey = AgentAccess.lockKey
 
     /// A try-out on the Skills screen.
     enum Trial: Equatable {

@@ -16,6 +16,10 @@ targets:
     dependencies:
       - package: DotHearCore
         product: DotHearCore
+      # The dothear command, Contents/MacOS/dothear-cli.
+      - target: DotHearCLI
+        copy:
+          destination: executables
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dothear.app
@@ -40,6 +44,31 @@ targets:
       configs:
         # A stable identity keeps the microphone and system audio permissions across rebuilds;
         # ad hoc signing gets a new identity, and new prompts, every build.
+        Debug:
+          CODE_SIGN_IDENTITY: "Apple Development"
+          DEVELOPMENT_TEAM: 34N4NNA3QN
+  DotHearCLI:
+    type: tool
+    platform: macOS
+    sources: [CLI]
+    dependencies:
+      - package: DotHearCore
+        product: DotHearCore
+    settings:
+      base:
+        # Not "dothear": file names ignore case, and it would replace the app's own "dotHear".
+        PRODUCT_NAME: dothear-cli
+        PRODUCT_BUNDLE_IDENTIFIER: com.dothear.app.cli
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+      configs:
         Debug:
           CODE_SIGN_IDENTITY: "Apple Development"
           DEVELOPMENT_TEAM: 34N4NNA3QN

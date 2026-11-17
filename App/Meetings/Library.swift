@@ -5,7 +5,7 @@ import SwiftUI
 /// The saved meetings: the folder they live in, the list, and the one being read.
 @Observable
 final class Library {
-    static let folderKey = "meetingsFolder"
+    static let folderKey = AgentAccess.folderKey
 
     private(set) var store: MeetingStore
     private(set) var meetings: [MeetingStore.Saved] = []
