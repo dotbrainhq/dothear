@@ -145,7 +145,7 @@ private struct TranscriptRow: View {
             .frame(width: 30)
         }
         .padding(.vertical, 9)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Tokens.pageSide)
         .background(ground)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }

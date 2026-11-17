@@ -1,113 +1,114 @@
 import DotHearCore
 import SwiftUI
 
-/// The Skills screen of the main window: every skill on the left, the one being edited
-/// on the right. From `mockups/skills.html`.
+/// Skills: every skill as a row, and the page of the one being changed. From
+/// `mockups/frame.html`.
 struct SkillsView: View {
     @Environment(Skills.self) private var skills
 
     var body: some View {
+        if skills.isEditing {
+            SkillPage(skill: skills.selected).id(skills.selected.id)
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                PageHead(
+                    title: "Skills",
+                    about: "A skill says how dotHear writes what you dictate. Each one is a Markdown file."
+                ) {
+                    Button("Open skills folder") { skills.showFolder() }
+                        .buttonStyle(QuietButtonStyle())
+                    Button {
+                        skills.create()
+                    } label: {
+                        Labeled("New skill", icon: "plus")
+                    }
+                    .buttonStyle(LineButtonStyle())
+                }
+                PageRule()
+                ListHeading("Your skills")
+                if skills.own.isEmpty {
+                    Text("None yet. Write one for the apps where plain words are not enough.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Tokens.ink2)
+                        .padding(.top, 12)
+                } else {
+                    rows(skills.own)
+                }
+                ListHeading("Comes with dotHear")
+                rows(Skill.builtIn)
+            }
+            .padding(.horizontal, Tokens.pageSide)
+            .padding(.bottom, 28)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func rows(_ list: [Skill]) -> some View {
         VStack(spacing: 0) {
-            SectionBar {}
-            Divider().overlay(Tokens.line)
-            columns
-        }
-        .ignoresSafeArea()
-        .frame(minWidth: 900, idealWidth: 1040, minHeight: 528, idealHeight: 648)
-    }
-
-    private var columns: some View {
-        HStack(spacing: 0) {
-            sidebar
-                .frame(width: 236)
-                .frame(maxHeight: .infinity)
-                .background(Tokens.shell)
-            Divider().overlay(Tokens.line)
-            VStack(spacing: 0) {
-                if let trouble = skills.trouble {
-                    AlertBlock(
-                        icon: "folder", title: trouble,
-                        text: "Check that \(skills.store.folder.shortPath) is there and can be written to.",
-                        roomy: true
-                    ) {
-                        Button("OK") { skills.trouble = nil }.buttonStyle(LineButtonStyle())
-                    }
-                    .padding(EdgeInsets(top: 16, leading: 16, bottom: 0, trailing: 16))
-                }
-                SkillPage(skill: skills.selected).id(skills.selected.id)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Tokens.ground)
-        }
-    }
-
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    group("Comes with dotHear", Skill.builtIn)
-                    group("Your skills", skills.own)
-                    if skills.own.isEmpty {
-                        Text("None yet. A skill is a Markdown file that says how to write what you dictate.")
-                            .font(Tokens.small)
-                            .foregroundStyle(Tokens.ink2)
-                            .lineSpacing(2)
-                            .padding(.horizontal, 8)
-                    }
-                }
-            }
-            .scrollIndicators(.never)
-
-            VStack(spacing: 6) {
-                Button {
-                    skills.create()
-                } label: {
-                    Labeled("New skill", icon: "plus")
-                }
-                .buttonStyle(LineButtonStyle(wide: true))
-                Button("Open skills folder") { skills.showFolder() }
-                    .buttonStyle(QuietButtonStyle())
-            }
-            WhereWordsGo().padding(.horizontal, 8).padding(.bottom, 2)
-        }
-        .padding(EdgeInsets(top: 14, leading: 10, bottom: 12, trailing: 10))
-    }
-
-    @ViewBuilder private func group(_ title: String, _ list: [Skill]) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(Tokens.sectionTitle)
-                .foregroundStyle(Tokens.ink2)
-                .padding(.horizontal, 8)
-                .accessibilityAddTraits(.isHeader)
-            ForEach(list) { skill in
-                let isSelected = skill.id == skills.selected.id
+            ForEach(Array(list.enumerated()), id: \.element.id) { index, skill in
+                if index > 0 { PageRule(soft: true) }
                 Button {
                     skills.selection = skill.id
+                    skills.isEditing = true
                 } label: {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(skill.name)
-                            .foregroundStyle(isSelected ? Tokens.accentInk : Tokens.ink)
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(skill.name)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Tokens.ink)
+                            Text(gist(skill))
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(Tokens.ink2)
+                        }
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         Text(used(skill))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(isSelected ? Tokens.accentInk.opacity(0.85) : Tokens.ink2)
+                            .frame(width: 168, alignment: .leading)
+                        Text(writer(skill))
+                            .frame(width: 132, alignment: .leading)
                     }
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Tokens.ink2)
+                    .lineLimit(1)
                 }
-                .buttonStyle(RowButtonStyle(selected: isSelected, roomy: true))
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .buttonStyle(HomeRowStyle())
+                .padding(.horizontal, -HomeRow.pad)
+                .accessibilityLabel("\(skill.name). \(gist(skill)). \(used(skill)). \(writer(skill))")
             }
         }
     }
 
-    /// Where the skill is used, or what it does when it is used nowhere yet.
+    /// What the skill does, in its own first sentence.
+    private func gist(_ skill: Skill) -> String {
+        switch skill.id {
+        case Skill.plain.id: return "Your exact words, pasted at once"
+        case Skill.polished.id: return "Fixes filler and punctuation, keeps your words"
+        default:
+            let line = skill.instructions.components(separatedBy: "\n")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .first { !$0.isEmpty && !$0.hasPrefix("#") }
+            return line ?? "No instructions yet"
+        }
+    }
+
     private func used(_ skill: Skill) -> String {
         var places = skill.apps
         if skills.everywhereID == skill.id { places.append(places.isEmpty ? "Every other app" : "every other app") }
-        if !places.isEmpty { return places.joined(separator: ", ") }
-        switch skill.id {
-        case Skill.plain.id: return "Your exact words"
-        case Skill.polished.id: return "Fixes filler and punctuation"
-        default: return "No app yet"
+        return places.isEmpty ? "No app yet" : places.joined(separator: ", ")
+    }
+
+    private func writer(_ skill: Skill) -> String {
+        guard skill.rewrites else { return "No writer needed" }
+        switch skills.writer {
+        case .none: return "No writer yet"
+        case .local: return "The local model"
+        case .agent(let kind): return kind.displayName
         }
     }
 }
@@ -130,11 +131,36 @@ private struct SkillPage: View {
     private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
+        VStack(spacing: 0) {
+            BackLink("Skills", help: "Back to all skills (⌘[)") { skills.isEditing = false }
+            page
+        }
+
+        // Typing saves by itself, once the person pauses.
+        .task(id: draft) {
+            guard !skill.isBuiltIn, trimmedDraft != skill.instructions else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            var changed = skill
+            changed.instructions = trimmedDraft
+            skills.save(changed)
+        }
+        .confirmationDialog(
+            "Move “\(skill.name)” to the Trash?", isPresented: $isAskingToDelete
+        ) {
+            Button("Move to Trash") { skills.moveToTrash(skill) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The file \(skill.id) goes to the Trash. You can put it back from there.")
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text(skill.name)
-                    .font(.system(size: 24, weight: .bold))
-                    .tracking(-0.4)
+                    .font(.system(size: 22, weight: .semibold))
+                    .tracking(-0.3)
                     .foregroundStyle(Tokens.ink)
                     .accessibilityAddTraits(.isHeader)
                 Text(skill.url?.shortPath ?? "Comes with dotHear")
@@ -186,25 +212,8 @@ private struct SkillPage: View {
                 }
             }
             .frame(maxWidth: 640, alignment: .leading)
-            .padding(36)
+            .padding(EdgeInsets(top: 6, leading: Tokens.pageSide, bottom: 32, trailing: Tokens.pageSide))
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        // Typing saves by itself, once the person pauses.
-        .task(id: draft) {
-            guard !skill.isBuiltIn, trimmedDraft != skill.instructions else { return }
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled else { return }
-            var changed = skill
-            changed.instructions = trimmedDraft
-            skills.save(changed)
-        }
-        .confirmationDialog(
-            "Move “\(skill.name)” to the Trash?", isPresented: $isAskingToDelete
-        ) {
-            Button("Move to Trash") { skills.moveToTrash(skill) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The file \(skill.id) goes to the Trash. You can put it back from there.")
         }
     }
 

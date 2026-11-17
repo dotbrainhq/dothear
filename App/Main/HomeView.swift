@@ -1,54 +1,38 @@
 import DotHearCore
 import SwiftUI
 
-/// Home: the day in the order it happens. What was recorded sits above the now line,
-/// what the calendar holds sits below it, and the now line is where a meeting starts.
+/// Home: today, in the order it happens. What was recorded sits above the now line and
+/// what the calendar holds sits below it. Earlier days are under Meetings.
 struct HomeView: View {
-    @Environment(MeetingSession.self) private var session
     @Environment(Library.self) private var library
     @Environment(Agenda.self) private var agenda
 
     /// The side padding of the sheet. The now line reaches past it to both edges.
-    private static let side: CGFloat = 32
+    private static let side = Tokens.pageSide
 
     var body: some View {
         TimelineView(.everyMinute) { _ in
             let now = Date.now
             HStack(spacing: 0) {
-                sheet(now)
-                Rectangle().fill(Tokens.line).frame(width: 1)
-                HomeRail(now: now).frame(width: 312)
-            }
-        }
-    }
-
-    private var isSearching: Bool {
-        !library.query.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    private func sheet(_ now: Date) -> some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if isSearching { found } else { day(now) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) { day(now) }
+                        .padding(.horizontal, Self.side)
+                        .padding(.bottom, 28)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(EdgeInsets(top: 24, leading: Self.side, bottom: 28, trailing: Self.side))
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Rectangle().fill(Tokens.line).frame(width: 1)
+                HomeRail(now: now).frame(width: 284)
             }
-            Rectangle().fill(Tokens.line).frame(height: 1)
-            foot
         }
     }
-
-    // MARK: The day
 
     @ViewBuilder private func day(_ now: Date) -> some View {
         let recorded = library.meetings.filter(\.meeting.isToday)
             .sorted { $0.meeting.started < $1.meeting.started }
-        title(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+        PageHead(title: now.formatted(.dateTime.weekday(.wide).day().month(.wide))) {}
         if !recorded.isEmpty {
-            rule
-            rows(recorded)
+            PageRule()
+            MeetingRows(meetings: recorded)
         }
         NowLine(now: now)
             .padding(.horizontal, -Self.side)
@@ -58,7 +42,7 @@ struct HomeView: View {
         case .allowed:
             let ahead = agenda.ahead(of: now)
             ForEach(Array(ahead.enumerated()), id: \.element.id) { index, event in
-                if index > 0 { softRule }
+                if index > 0 { PageRule(soft: true) }
                 EventRow(event: event)
             }
         case .notAsked where !agenda.isAskDismissed:
@@ -82,113 +66,16 @@ struct HomeView: View {
             HomeNote(
                 title: "Nothing recorded yet",
                 text:
-                    "Start a meeting here, or press ⌃⌥M from any app. When you stop, it is saved as a Markdown file in \(library.store.folder.shortPath) and listed on this page."
+                    "Press Start meeting, or ⌃⌥M from any app. When you stop, it is saved as a Markdown file in \(library.store.folder.shortPath) and listed here and under Meetings."
             ) {}
         }
-        ForEach(days(library.meetings.filter { !$0.meeting.isToday }), id: \.day) { group in
-            dayHeading(group.day)
-            rows(group.meetings)
-        }
-    }
-
-    // MARK: Search
-
-    @ViewBuilder private var found: some View {
-        let shown = library.shown
-        title(shown.isEmpty ? "Nothing found" : "Found in \(shown.count) \(shown.count == 1 ? "meeting" : "meetings")")
-        if shown.isEmpty {
-            Text("No meeting has those words in its title or in what was said.")
-                .font(.system(size: 13))
-                .foregroundStyle(Tokens.ink2)
-        }
-        ForEach(days(shown), id: \.day) { group in
-            dayHeading(group.day)
-            rows(group.meetings)
-        }
-    }
-
-    // MARK: Parts
-
-    private func title(_ words: String) -> some View {
-        Text(words)
-            .font(.system(size: 20, weight: .semibold))
-            .tracking(-0.2)
-            .foregroundStyle(Tokens.ink)
-            .accessibilityAddTraits(.isHeader)
-            .padding(.bottom, 12)
-    }
-
-    private var rule: some View { Rectangle().fill(Tokens.line).frame(height: 1) }
-    private var softRule: some View { Rectangle().fill(Tokens.lineSoft).frame(height: 1) }
-
-    private func dayHeading(_ day: Date) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(Self.name(of: day))
-                .font(Tokens.label)
-                .foregroundStyle(Tokens.ink2)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.top, 26)
-                .padding(.bottom, 8)
-            rule
-        }
-    }
-
-    private func rows(_ meetings: [MeetingStore.Saved]) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(meetings.enumerated()), id: \.element.id) { index, saved in
-                if index > 0 { softRule }
-                MeetingRow(saved: saved)
-            }
-        }
-    }
-
-    /// Newest day first; inside a day, in the order the meetings happened.
-    private func days(_ meetings: [MeetingStore.Saved]) -> [(day: Date, meetings: [MeetingStore.Saved])] {
-        let calendar = Calendar.current
-        let byDay = Dictionary(grouping: meetings) { calendar.startOfDay(for: $0.meeting.started) }
-        return byDay.keys.sorted(by: >).map { day in
-            (day: day, meetings: (byDay[day] ?? []).sorted { $0.meeting.started < $1.meeting.started })
-        }
-    }
-
-    private static func name(of day: Date) -> String {
-        let calendar = Calendar.current
-        let isThisYear = calendar.isDate(day, equalTo: .now, toGranularity: .year)
-        let full = day.formatted(
-            isThisYear
-                ? .dateTime.weekday(.wide).day().month(.wide)
-                : .dateTime.weekday(.wide).day().month(.wide).year())
-        if calendar.isDateInToday(day) { return "Today, \(full)" }
-        if calendar.isDateInYesterday(day) { return "Yesterday, \(full)" }
-        return full
-    }
-
-    private var foot: some View {
-        HStack(spacing: 16) {
-            WhereWordsGo()
-            Text("\(library.store.folder.shortPath), \(library.meetings.count) \(library.meetings.count == 1 ? "meeting" : "meetings")")
-                .font(Tokens.small)
-                .foregroundStyle(Tokens.ink2)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 0)
-            Button {
-                library.showFolder()
-            } label: {
-                Labeled("Show in Finder", icon: "folder")
-            }
-            .buttonStyle(QuietButtonStyle())
-        }
-        .padding(.leading, Self.side)
-        .padding(.trailing, Self.side - 11)
-        .padding(.vertical, 10)
     }
 }
 
 // MARK: The now line
 
-/// The clock, the sign and the one filled button on the page. While a meeting is being
-/// heard the sign is lit and the button stops it.
+/// The clock, and what this moment holds: the meeting being heard, or what the calendar
+/// says is next. Starting and stopping live in the sidebar.
 private struct NowLine: View {
     let now: Date
     @Environment(MeetingSession.self) private var session
@@ -196,14 +83,18 @@ private struct NowLine: View {
     @Environment(Agenda.self) private var agenda
 
     var body: some View {
-        // In a narrow window the calendar's line drops under the sign, and then the
-        // shortcut hint goes, before the line is cut to a few letters.
-        ViewThatFits(in: .horizontal) {
-            line(stacked: false, hint: true)
-            line(stacked: true, hint: true)
-            line(stacked: true, hint: false)
+        HStack(spacing: 12) {
+            Text(now.formatted(date: .omitted, time: .shortened))
+                .font(.system(size: 19, weight: .bold))
+                .monospacedDigit()
+                .tracking(-0.2)
+                .foregroundStyle(Tokens.ink)
+                .fixedSize()
+                .frame(minWidth: HomeRow.time, alignment: .leading)
+            about
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, Tokens.pageSide)
         .padding(.vertical, 18)
         .background(Tokens.shell)
         .overlay(alignment: .top) { Rectangle().fill(Tokens.ink).frame(height: 1) }
@@ -212,56 +103,20 @@ private struct NowLine: View {
         .accessibilityLabel("Now")
     }
 
-    private func line(stacked: Bool, hint: Bool) -> some View {
-        HStack(spacing: 12) {
-            Text(now.formatted(date: .omitted, time: .shortened))
-                .font(.system(size: 19, weight: .bold))
-                .monospacedDigit()
-                .tracking(-0.2)
-                .foregroundStyle(Tokens.ink)
-                .fixedSize()
-                .frame(minWidth: HomeRow.gutter, alignment: .leading)
-            if stacked {
-                VStack(alignment: .leading, spacing: 6) {
-                    sign
-                    if hint { about.fixedSize() } else { about }
-                }
-            } else {
-                sign
-                about.fixedSize()
-            }
-            Spacer(minLength: 0)
-            if session.meeting != nil {
-                Button("Open live transcript") { library.showsLive = true }
-                    .buttonStyle(LineButtonStyle())
-                Button {
-                    session.stop()
-                } label: {
-                    Labeled("Stop", icon: "stop.fill")
-                }
-                .buttonStyle(LineButtonStyle(big: true))
-                .disabled(!session.isListening)
-            } else {
-                if hint { Kbd("⌃⌥M") }
-                Button("Start meeting") { session.start() }
-                    .buttonStyle(InkButtonStyle())
-                    .disabled(!session.canStart)
-            }
-        }
-    }
-
-    private var sign: some View {
-        Sign(state: session.sign)
-            .background(Tokens.ground, in: RoundedRectangle(cornerRadius: 6))
-    }
-
-    /// The meeting being heard, or what the calendar says about this moment.
     @ViewBuilder private var about: some View {
         if let meeting = session.meeting {
-            Text(meeting.title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Tokens.ink)
-                .lineLimit(1)
+            HStack(spacing: 4) {
+                Text("Listening to").foregroundStyle(Tokens.ink2)
+                Button(meeting.title) { library.showsLive = true }
+                    .buttonStyle(.plain)
+                    .fontWeight(.semibold)
+                    .underline()
+                    .foregroundStyle(Tokens.ink)
+                    .modifier(KeyboardRing(radius: 4))
+                    .help("Open the live transcript (⌘T)")
+            }
+            .font(.system(size: 13))
+            .lineLimit(1)
         } else if let event = agenda.current(at: now) {
             words("On your calendar now: ", event.title, "")
         } else if let event = agenda.ahead(of: now).first {
@@ -271,6 +126,8 @@ private struct NowLine: View {
                 minutes < 60
                     ? " in \(minutes) min"
                     : " at \(event.start.formatted(date: .omitted, time: .shortened))")
+        } else if agenda.access == .allowed {
+            words("Nothing more on your calendar today", "", "")
         }
     }
 
@@ -284,12 +141,26 @@ private struct NowLine: View {
 
 // MARK: Rows
 
-private enum HomeRow {
+enum HomeRow {
     /// The time column, and where every line of words starts.
     static let time: CGFloat = 64
     static let gap: CGFloat = 12
     static var gutter: CGFloat { time + gap }
     static let pad: CGFloat = 10
+}
+
+/// Saved meetings as rows, with a soft line between them.
+struct MeetingRows: View {
+    let meetings: [MeetingStore.Saved]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(meetings.enumerated()), id: \.element.id) { index, saved in
+                if index > 0 { PageRule(soft: true) }
+                MeetingRow(saved: saved)
+            }
+        }
+    }
 }
 
 /// A saved meeting: when, what, how long, and how much of it is still to do.
@@ -392,7 +263,7 @@ private struct EventRow: View {
     }
 }
 
-private struct HomeRowStyle: PrimitiveButtonStyle {
+struct HomeRowStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button(configuration)
             .buttonStyle(Face())

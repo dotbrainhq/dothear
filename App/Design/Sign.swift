@@ -17,6 +17,8 @@ struct Sign: View {
     }
 
     let state: State
+    /// Fills its row, with the clock at the far end: the sidebar's sign.
+    var wide = false
 
     var body: some View {
         HStack(spacing: 7) {
@@ -29,19 +31,20 @@ struct Sign: View {
                 )
                 .frame(width: 8, height: 8)
             Text(words)
+            if wide { Spacer(minLength: 4) }
             if case .listening(let elapsed) = state, !elapsed.isEmpty {
                 Text(elapsed).fontWeight(.medium).monospacedDigit()
             }
         }
         .font(Tokens.label)
         .lineLimit(1)
-        .fixedSize()
+        .fixedSize(horizontal: !wide, vertical: true)
         .foregroundStyle(
             isOn ? Tokens.lampText : isDone ? Tokens.ok : isBusy ? Tokens.ink : Tokens.ink2)
         .padding(.horizontal, 10)
-        .frame(height: 26)
+        .frame(height: wide ? 30 : 26)
         .background(
-            isOn ? Tokens.lampSoft : isDone ? Tokens.okSoft : isBusy ? Tokens.accentSoft : .clear,
+            isOn ? Tokens.lampSoft : isDone ? Tokens.okSoft : isBusy ? Tokens.accentSoft : wide ? Tokens.ground : .clear,
             in: RoundedRectangle(cornerRadius: 6)
         )
         .overlay(

@@ -14,8 +14,10 @@ final class Library {
     var selection: URL?
     /// True while the main window shows the meeting being heard instead of a saved one.
     var showsLive = false
-    /// True while one saved meeting fills the window; false on the home page.
+    /// True while one saved meeting is the page; false on a list.
     var isReading = false
+    /// True while the page is the list of every meeting; false on home.
+    var showsAll = false
     /// The small model that checks for the person's own words: fine, on its way, or it failed.
     enum WordModel: Equatable { case ready, downloading, failed }
     private(set) var wordModel = WordModel.ready

@@ -173,8 +173,15 @@ private struct MeetingCommands: View {
                 let shown = UserDefaults.standard.string(forKey: "show") ?? ""
                 if shown.contains("panel") { openWindow(id: "panel-check") }
                 if shown.contains("settings") { openSettings() }
-                // `-show meeting` opens the newest meeting instead of the home page.
-                if shown.contains("meeting") { library.isReading = true }
+                // `-show meeting` opens the newest meeting instead of the home page, and
+                // `-show meetings` the list of every meeting.
+                if shown == "meetings" {
+                    library.showsAll = true
+                } else if shown.contains("meeting") {
+                    library.isReading = true
+                }
+                // `-find <words>` types them into the search of all meetings.
+                if let words = UserDefaults.standard.string(forKey: "find") { library.query = words }
                 if UserDefaults.standard.bool(forKey: "summarize") {
                     // The agents are looked for after launch; give that a moment.
                     for _ in 0..<20 where skills.rewriter == nil {

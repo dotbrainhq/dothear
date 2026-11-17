@@ -29,7 +29,7 @@ struct HomeRail: View {
                     todo
                     later
                 }
-                .padding(EdgeInsets(top: 24, leading: 22, bottom: 20, trailing: 22))
+                .padding(EdgeInsets(top: 26, leading: 22, bottom: 20, trailing: 22))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if agenda.access == .allowed {
@@ -50,7 +50,7 @@ struct HomeRail: View {
     }
 
     private func heading(_ words: String, count: String? = nil) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text(words)
                     .font(.system(size: 14, weight: .semibold))
@@ -61,7 +61,7 @@ struct HomeRail: View {
                     Text(count).font(Tokens.small).monospacedDigit().foregroundStyle(Tokens.ink2)
                 }
             }
-            .frame(height: 25)
+            .frame(height: 28)
             Rectangle().fill(Tokens.line).frame(height: 1)
         }
         .padding(.bottom, 12)

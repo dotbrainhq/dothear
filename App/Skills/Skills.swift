@@ -45,6 +45,8 @@ final class Skills {
     private(set) var agents: [AgentCLI] = []
     /// True while the main window shows skills instead of meetings.
     var isShown = false
+    /// True while one skill is the page; false on the list of skills.
+    var isEditing = false
     var selection = Skill.plain.id {
         didSet { if selection != oldValue { forgetTrial() } }
     }
@@ -98,7 +100,10 @@ final class Skills {
             // `-showSkills YES` opens on the Skills screen; `-skill <file>` picks one;
             // `-trySaid "words"` runs the try-out on those words.
             isShown = defaults.bool(forKey: "showSkills")
-            if let picked = defaults.string(forKey: "skill") { selection = picked }
+            if let picked = defaults.string(forKey: "skill") {
+                selection = picked
+                isEditing = true
+            }
             if let words = defaults.string(forKey: "trySaid") {
                 said = words
                 trial = .writing
@@ -162,6 +167,7 @@ final class Skills {
             let skill = try store.create(named: "New skill")
             reload()
             selection = skill.id
+            isEditing = true
         } catch {
             trouble = "The skill could not be created."
         }
@@ -181,6 +187,7 @@ final class Skills {
             try store.moveToTrash(skill)
             if everywhereID == skill.id { everywhereID = Skill.plain.id }
             selection = Skill.plain.id
+            isEditing = false
             reload()
         } catch {
             trouble = "The skill could not be moved to the Trash."

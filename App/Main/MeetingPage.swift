@@ -21,15 +21,19 @@ struct MeetingPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            BackLink("Meetings", help: "Back to all meetings (⌘[)") {
+                library.isReading = false
+                library.showsAll = true
+            }
             head
             Divider().overlay(Tokens.line)
             if showsSummary {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         summary
-                        moments.padding(.horizontal, -20)
+                        moments.padding(.horizontal, -Tokens.pageSide)
                     }
-                    .padding(EdgeInsets(top: 18, leading: 20, bottom: 22, trailing: 20))
+                    .padding(EdgeInsets(top: 18, leading: Tokens.pageSide, bottom: 22, trailing: Tokens.pageSide))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .background(Tokens.ground)
@@ -49,7 +53,7 @@ struct MeetingPage: View {
                 Button("Delete meeting") { isAskingToDelete = true }
                     .buttonStyle(LineButtonStyle())
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Tokens.pageSide)
             .padding(.vertical, 12)
         }
         .onAppear {
@@ -168,7 +172,7 @@ struct MeetingPage: View {
             }
             .padding(.top, 14)
         }
-        .padding(EdgeInsets(top: 22, leading: 20, bottom: 16, trailing: 20))
+        .padding(EdgeInsets(top: 6, leading: Tokens.pageSide, bottom: 16, trailing: Tokens.pageSide))
     }
 
     private var searchIsOpen: Bool { !showsSummary && (isSearching || !query.isEmpty) }
@@ -324,7 +328,7 @@ struct MeetingPage: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Tokens.pageSide)
             .padding(.top, 12)
         }
     }
@@ -333,7 +337,7 @@ struct MeetingPage: View {
         Text(words)
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(Tokens.ink)
-            .padding(.horizontal, words == "Transcript" ? 20 : 0)
+            .padding(.horizontal, words == "Transcript" ? Tokens.pageSide : 0)
             .accessibilityAddTraits(.isHeader)
     }
 

@@ -27,6 +27,9 @@ enum Tokens {
 
     static let panelWidth: CGFloat = 340
     static let pad: CGFloat = 12
+    /// The left and right edge of every page in the main window.
+    static let pageSide: CGFloat = 32
+    static let sidebarWidth: CGFloat = 216
     static let controlHeight: CGFloat = 28
     static let controlRadius: CGFloat = 7
 
