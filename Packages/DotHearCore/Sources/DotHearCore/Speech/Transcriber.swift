@@ -8,12 +8,15 @@ public protocol Transcriber: Sendable {
 /// Parakeet through FluidAudio. Runs on this Mac only.
 public struct ParakeetTranscriber: Transcriber {
     private let manager: AsrManager
+    /// Set when the person keeps a word list and the word model is on this Mac.
+    private let words: VocabularyBoostingSession?
     private let decoderLayers: Int
     private let minimumSamples = ASRConstants.minimumRequiredSamples(
         forSampleRate: SpeechAudio.sampleRate)
 
-    init(manager: AsrManager) async {
+    init(manager: AsrManager, words: VocabularyBoostingSession? = nil) async {
         self.manager = manager
+        self.words = words
         decoderLayers = await manager.decoderLayerCount
     }
 
@@ -26,6 +29,12 @@ public struct ParakeetTranscriber: Transcriber {
         // Every utterance starts clean; carrying state over would join unrelated sentences.
         var state = TdtDecoderState.make(decoderLayers: decoderLayers)
         let result = try await manager.transcribe(audio, decoderState: &state)
-        return result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = result.text
+        if let words, let timings = result.tokenTimings, !timings.isEmpty {
+            // The second model hears the same audio and only speaks up for a listed word.
+            let checked = await words.rescore(text: text, tokenTimings: timings, audioSamples: audio)
+            text = checked?.text ?? text
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

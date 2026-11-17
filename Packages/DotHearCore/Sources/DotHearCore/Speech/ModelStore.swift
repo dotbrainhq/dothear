@@ -16,7 +16,21 @@ public struct ModelStore: Sendable {
     /// The loaded speech side, ready for a `Listener`.
     public struct Loaded: Sendable {
         public let transcriber: ParakeetTranscriber
+        let manager: AsrManager
         let voiceDetector: VadManager
+
+        /// A transcriber that also checks each sentence for the person's own words. Falls back
+        /// to the plain one when the list is empty or the word model is not on this Mac.
+        public func transcriber(knowing words: [String]) async -> ParakeetTranscriber {
+            guard !words.isEmpty, ModelStore().isWordModelDownloaded,
+                let models = try? await CtcModels.downloadAndLoad(variant: ModelStore.wordModel),
+                let session = try? await VocabularyBoostingSession(
+                    vocabulary: CustomVocabularyContext(
+                        terms: words.map { CustomVocabularyTerm(text: $0) }),
+                    ctcModels: models, thresholds: ModelStore.wordThresholds)
+            else { return transcriber }
+            return await ParakeetTranscriber(manager: manager, words: session)
+        }
 
         public func makeVoiceDetector() -> any VoiceDetector {
             SileroVoiceDetector(manager: voiceDetector)
@@ -24,6 +38,16 @@ public struct ModelStore: Sendable {
     }
 
     private let version = AsrModelVersion.v3
+
+    /// The small second model that listens for the words on the person's list.
+    static let wordModel = CtcModelVariant.ctc110m
+    /// What the word model takes on disk, measured 2026-11-17.
+    public static let approximateWordModelBytes = 114_000_000
+    /// Tried on 2026-11-17 against seven minutes of read speech with fifteen listed words. The
+    /// library's own defaults also changed ordinary words into listed ones ("words" became
+    /// "WordPress"); its strict setting left a misheard name and product name alone. These fixed
+    /// both and changed no word that was heard right.
+    static let wordThresholds = VocabularyBoostingSession.Thresholds(cbw: 2, minSimilarity: 0.6)
 
     public init() {}
 
@@ -52,6 +76,15 @@ public struct ModelStore: Sendable {
         }
     }
 
+    public var isWordModelDownloaded: Bool {
+        CtcModels.modelsExist(at: CtcModels.defaultCacheDirectory(for: Self.wordModel))
+    }
+
+    /// Fetches the word model. Only ever called because the person asked for a word list.
+    public func downloadWordModel() async throws {
+        try await CtcModels.download(variant: Self.wordModel)
+    }
+
     /// Loads the model and the voice detector. Downloads first when something is missing.
     public func load(
         progress: @escaping @Sendable (Progress) -> Void = { _ in }
@@ -63,6 +96,7 @@ public struct ModelStore: Sendable {
         try await manager.loadModels(models)
         return Loaded(
             transcriber: await ParakeetTranscriber(manager: manager),
+            manager: manager,
             voiceDetector: try await VadManager())
     }
 
