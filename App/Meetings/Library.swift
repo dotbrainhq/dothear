@@ -24,7 +24,13 @@ final class Library {
     /// The meetings a writer is reading right now.
     private(set) var beingSummarized: Set<URL> = []
     /// Why the last try at a summary failed, per meeting.
-    private(set) var summaryTrouble: [URL: String] = [:]
+    private(set) var summaryTrouble: [URL: SummaryTrouble] = [:]
+    struct SummaryTrouble: Equatable {
+        let title: String
+        let text: String
+        /// An agent was asked, so the local model is another way to get the summary.
+        let byAgent: Bool
+    }
     var query = "" {
         didSet { keepSelectionInView() }
     }
@@ -137,13 +143,32 @@ final class Library {
                 fresh.summary = summary
                 write(fresh, over: url, failing: "The summary could not be saved.", keepingSelection: true)
             } catch {
-                summaryTrouble[url] =
-                    writer.sendsTo == nil
-                    ? "The local model could not write it. Try again."
-                    : "\(writer.name) did not answer. Check that it is signed in and online, then try again."
+                summaryTrouble[url] = Self.trouble(with: writer.name, byAgent: writer.sendsTo != nil)
             }
         }
     }
+
+    static func trouble(with name: String, byAgent: Bool) -> SummaryTrouble {
+        byAgent
+            ? SummaryTrouble(
+                title: "\(name) did not answer, so there is no summary yet",
+                text: "Your transcript is saved and complete. Check that \(name) is signed in and online.",
+                byAgent: true)
+            : SummaryTrouble(
+                title: "The summary was not written",
+                text: "The local model could not write it. Your transcript is saved and complete.",
+                byAgent: false)
+    }
+
+    #if DEBUG
+        /// `-summaryTrouble agent|local` draws the block without asking any writer.
+        func rehearseSummaryTrouble() {
+            guard let kind = UserDefaults.standard.string(forKey: "summaryTrouble"),
+                let url = selection
+            else { return }
+            summaryTrouble[url] = Self.trouble(with: "Claude Code", byAgent: kind == "agent")
+        }
+    #endif
 
     func setDone(_ isDone: Bool, action index: Int, in saved: MeetingStore.Saved) {
         var meeting = saved.meeting

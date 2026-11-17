@@ -202,12 +202,17 @@ struct MeetingPage: View {
             self.written(written)
         } else if let trouble = library.summaryTrouble[saved.url] {
             AlertBlock(
-                icon: "text.alignleft", title: "The summary was not written", text: trouble,
-                roomy: true
+                icon: "text.alignleft", title: trouble.title, text: trouble.text, roomy: true
             ) {
                 if let writer = skills.rewriter {
                     Button("Try again") { library.summarize(saved.url, with: writer) }
-                        .buttonStyle(LineButtonStyle())
+                        .buttonStyle(InkButtonStyle(big: false))
+                }
+                if trouble.byAgent, skills.localModel == .ready {
+                    Button("Write it with the local model") {
+                        library.summarize(saved.url, with: LocalWriter())
+                    }
+                    .buttonStyle(LineButtonStyle())
                 }
             }
             .frame(maxWidth: 740)

@@ -25,7 +25,7 @@ struct ProblemBlocks: View {
         case .modelMissing:
             AlertBlock(
                 icon: "arrow.down.to.line", title: "The speech model is missing",
-                text: "dotHear cannot write anything without it. Your meetings are untouched.",
+                text: "dotHear cannot write anything without it. Your meetings and skills are untouched.",
                 roomy: roomy
             ) {
                 Button("Download again, about \(FirstRunModel.totalMegabytes) MB") {

@@ -191,6 +191,7 @@ private struct MeetingCommands: View {
                         library.summarize(url, with: writer)
                     }
                 }
+                library.rehearseSummaryTrouble()
                 session.rehearseIfAsked()
                 dictation.rehearseIfAsked()
                 // `-show home` stays on the home page while a rehearsed meeting runs.
