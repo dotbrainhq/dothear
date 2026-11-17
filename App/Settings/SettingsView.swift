@@ -95,6 +95,7 @@ struct SettingsView: View {
             .background(Tokens.ground.ignoresSafeArea())
         }
         .frame(width: 740, height: 560)
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .background(NoTitleStrip())
         .focusEffectDisabled()
     }
