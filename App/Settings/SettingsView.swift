@@ -60,8 +60,8 @@ struct SettingsView: View {
             .padding(10)
             .frame(width: 184)
             .frame(maxHeight: .infinity)
-            .background(Tokens.shell)
-            Divider().overlay(Tokens.line)
+            .background(Tokens.shell.ignoresSafeArea())
+            Divider().overlay(Tokens.line).ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(pane.name)
@@ -78,13 +78,46 @@ struct SettingsView: View {
                     case .privacy: PrivacyPane()
                     }
                 }
-                .padding(EdgeInsets(top: 22, leading: 24, bottom: 24, trailing: 24))
+                .padding(EdgeInsets(top: 12, leading: 24, bottom: 24, trailing: 24))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Tokens.ground)
+            .modifier(NoEdgeBand())
+            .background(Tokens.ground.ignoresSafeArea())
         }
         .frame(width: 740, height: 560)
+        .background(NoTitleStrip())
         .focusEffectDisabled()
+    }
+}
+
+/// Takes the title strip off the Settings window, so the sidebar and its rule run to the
+/// top as they do in the main window. The pane's own heading names what is open. A
+/// Settings scene ignores `windowStyle`, so the window is told directly.
+private struct NoTitleStrip: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Finder() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Finder: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+            window.styleMask.insert(.fullSizeContentView)
+        }
+    }
+}
+
+/// macOS 26 draws a band where a scrolling page meets the title bar. This window has no
+/// title strip, so the band would be the only thing left of it.
+private struct NoEdgeBand: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            content
+        }
     }
 }
 
