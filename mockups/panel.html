@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dotHear mockup: Menu bar panel</title>
+<link rel="stylesheet" href="icons.css">
+<link rel="stylesheet" href="dothear.css">
+</head>
+<body>
+<header class="mk-bar">
+  <strong>dotHear mockups</strong>
+  <nav aria-label="Screens">
+    <a href="index.html">Overview</a>
+    <a href="onboarding.html">First run</a>
+    <a href="panel.html" aria-current="page">Menu bar panel</a>
+    <a href="live.html">Live transcript</a>
+    <a href="meeting.html">Meeting page</a>
+    <a href="dictation.html">Dictation</a>
+    <a href="skills.html">Skills</a>
+    <a href="settings.html">Settings</a>
+    <a href="states.html">When things go wrong</a>
+  </nav>
+  <button class="btn" id="theme" type="button">Show dark</button>
+</header>
+
+<main class="mk-stage">
+  <div class="mk-head">
+    <h1>Menu bar panel</h1>
+    <p>The whole app in one click. Meetings lead. Dictation sits on its shortcut, with the skill one tap away.</p>
+  </div>
+
+  <div class="mk-row">
+    <div class="mk-col">
+      <div>
+        <div class="menubar" aria-hidden="true">
+          <span class="tray is-open"><span class="i i-logo"></span></span>
+          <span class="num">Tue 17 Nov 10:02</span>
+        </div>
+        <section class="win panel" aria-label="dotHear panel, not listening">
+          <div class="panel-top">
+            <span class="sign">Not listening</span>
+            <span class="grow"></span>
+            <button class="btn btn-quiet btn-icon" type="button" aria-label="Settings"><span class="i i-sliders"></span></button>
+          </div>
+          <div class="panel-main">
+            <button class="btn btn-primary btn-big" type="button"><span class="i i-mic"></span>Start meeting</button>
+            <div class="hint"><span>Records your mic and the Mac's sound</span><kbd>⌃⌥M</kbd></div>
+            <div class="notice">
+              <span class="i i-wave"></span>
+              <span>Zoom is using the microphone</span>
+              <button class="btn" type="button">Start</button>
+            </div>
+          </div>
+          <div class="sect">
+            <h2>Dictation</h2>
+            <div class="hint">
+              <span>Hold <kbd>⌃⌥Space</kbd> and speak</span>
+              <button class="select" type="button">Support chat<span class="i i-chev"></span></button>
+            </div>
+          </div>
+          <div class="sect">
+            <h2>Recent meetings</h2>
+            <ul class="rows">
+              <li><span class="t">Order form review</span><span class="m num">Yesterday, 18 min</span></li>
+              <li><span class="t">Supplier call</span><span class="m num">Mon, 42 min</span></li>
+              <li><span class="t">Hiring chat</span><span class="m num">12 Nov, 25 min</span></li>
+            </ul>
+          </div>
+          <div class="panel-foot">
+            <span class="stay"><span class="i i-lock"></span><b>On this Mac only</b></span>
+            <button class="btn btn-quiet" type="button">Open library</button>
+          </div>
+        </section>
+      </div>
+      <p class="mk-cap"><b>Not listening.</b> When a call app takes the mic, the panel offers to start. It never starts on its own unless you turn that on.</p>
+    </div>
+
+    <div class="mk-col">
+      <div>
+        <div class="menubar" aria-hidden="true">
+          <span class="tray is-on"><span class="i i-logo"></span><span class="num">12:47</span></span>
+          <span class="num">Tue 17 Nov 10:14</span>
+        </div>
+        <section class="win panel" aria-label="dotHear panel, listening">
+          <div class="panel-top">
+            <span class="sign is-on">Listening <span class="num">12:47</span></span>
+            <span class="grow"></span>
+            <button class="btn btn-quiet btn-icon" type="button" aria-label="Settings"><span class="i i-sliders"></span></button>
+          </div>
+          <div class="panel-main">
+            <div class="hint"><span>Weekly sync, from Zoom</span></div>
+            <div class="peek">
+              <p><span class="who">Them</span><span>Thirty is fine. What happens when someone asks for a refund after the cutoff?</span></p>
+              <p><span class="who me">Me</span><span>After the cutoff we offer store credit, not a refund.</span></p>
+            </div>
+            <div class="split">
+              <button class="btn" type="button">Open transcript</button>
+              <button class="btn" type="button"><span class="i i-flag"></span>Mark moment</button>
+            </div>
+            <button class="btn btn-ink btn-big apart" type="button"><span class="i i-stop"></span>Stop and save</button>
+          </div>
+          <div class="sect">
+            <h2>Dictation</h2>
+            <div class="hint">
+              <span>Hold <kbd>⌃⌥Space</kbd> and speak</span>
+              <button class="select" type="button">Support chat<span class="i i-chev"></span></button>
+            </div>
+          </div>
+          <div class="panel-foot">
+            <span class="stay"><span class="i i-lock"></span><b>On this Mac only</b></span>
+            <button class="btn btn-quiet" type="button">Open library</button>
+          </div>
+        </section>
+      </div>
+      <p class="mk-cap"><b>Listening.</b> The menu bar icon turns into the lit sign with the running time, so you can see it from any app. Red is used for this and nothing else.</p>
+    </div>
+  </div>
+</main>
+<script src="mock.js"></script>
+</body>
+</html>

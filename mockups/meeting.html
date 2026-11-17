@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dotHear mockup: Meeting page</title>
+<link rel="stylesheet" href="icons.css">
+<link rel="stylesheet" href="dothear.css">
+</head>
+<body>
+<header class="mk-bar">
+  <strong>dotHear mockups</strong>
+  <nav aria-label="Screens">
+    <a href="index.html">Overview</a>
+    <a href="onboarding.html">First run</a>
+    <a href="panel.html">Menu bar panel</a>
+    <a href="live.html">Live transcript</a>
+    <a href="meeting.html" aria-current="page">Meeting page</a>
+    <a href="dictation.html">Dictation</a>
+    <a href="skills.html">Skills</a>
+    <a href="settings.html">Settings</a>
+    <a href="states.html">When things go wrong</a>
+  </nav>
+  <button class="btn" id="theme" type="button">Show dark</button>
+</header>
+
+<main class="mk-stage">
+  <div class="mk-head">
+    <h1>Meeting page</h1>
+    <p>After you stop, the meeting is a plain Markdown file on disk. This page is a nicer way to read it. The summary says which engine wrote it and where that ran.</p>
+  </div>
+
+  <div class="mk-scroll">
+    <section class="win" style="width: 1040px; max-width: 100%;" aria-label="Library window">
+      <div class="lib">
+        <aside class="side">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <label class="field">
+            <span class="i i-search"></span>
+            <input type="text" placeholder="Search all meetings" aria-label="Search all meetings">
+          </label>
+          <div>
+            <h2>Today</h2>
+            <ul>
+              <li aria-current="true"><span class="t">Weekly sync</span><span class="m num">10:02, 31 min</span></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Earlier</h2>
+            <ul>
+              <li><span class="t">Order form review</span><span class="m num">Yesterday, 18 min</span></li>
+              <li><span class="t">Supplier call</span><span class="m num">Mon 16 Nov, 42 min</span></li>
+              <li><span class="t">Hiring chat</span><span class="m num">Thu 12 Nov, 25 min</span></li>
+              <li><span class="t">Pickup times, first pass</span><span class="m num">Tue 10 Nov, 14 min</span></li>
+            </ul>
+          </div>
+          <div class="side-foot">
+            <span class="stay"><span class="i i-lock"></span><b>On this Mac only</b></span>
+          </div>
+        </aside>
+
+        <div class="page">
+          <div class="page-head">
+            <h1>Weekly sync</h1>
+            <div class="meta">
+              <span class="num">Tue 17 Nov 2026, 10:02</span>
+              <span class="num">31 min</span>
+              <span>From Zoom</span>
+              <span>~/Documents/dotHear/2026-11-17 Weekly sync.md</span>
+            </div>
+            <div class="tools">
+              <div class="seg" role="tablist" aria-label="View">
+                <button role="tab" aria-selected="true" type="button">Summary</button>
+                <button role="tab" aria-selected="false" type="button">Transcript</button>
+              </div>
+              <span class="grow"></span>
+              <button class="btn" type="button"><span class="i i-copy"></span>Copy summary</button>
+              <button class="btn" type="button"><span class="i i-down"></span>Export</button>
+              <button class="btn" type="button"><span class="i i-folder"></span>Show in Finder</button>
+            </div>
+          </div>
+
+          <div class="page-body">
+            <section>
+              <h2>Summary</h2>
+              <p class="prose">The order form for Riverside Bakery goes live on Thursday. Pickup slots will be thirty minutes long. A refund request after the cutoff gets store credit, and the confirmation email will say so.</p>
+            </section>
+
+            <section>
+              <h2>Action items</h2>
+              <ul class="todo">
+                <li><label><input type="checkbox"><span>Finish the pickup slots by Wednesday noon</span><span class="who me">Me</span></label></li>
+                <li><label><input type="checkbox"><span>Add the store credit rule to the confirmation email</span><span class="who me">Me</span></label></li>
+                <li><label><input type="checkbox" checked><span>Review the email draft before Thursday</span><span class="who">Them</span></label></li>
+              </ul>
+            </section>
+
+            <section>
+              <h2>Marked moments</h2>
+              <ul class="moments">
+                <li><span class="num">24:21</span><span>After the cutoff we offer store credit, not a refund. I'll write that into the confirmation email so nobody is surprised.</span></li>
+              </ul>
+            </section>
+
+            <div class="made">
+              <span class="stay grow"><span class="i i-lock"></span><span>Summary written by the <b>local model</b>, on this Mac</span></span>
+              <button class="select" type="button">Write again with<span class="i i-chev"></span></button>
+              <button class="select" type="button">Skill: Team notes<span class="i i-chev"></span></button>
+            </div>
+          </div>
+
+          <div class="page-foot">
+            <button class="btn btn-danger" type="button">Delete meeting</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <p class="mk-cap"><b>Marked moments carry through.</b> What you flagged during the call is quoted in full and steers the summary. Delete sits alone at the bottom, away from every other button.</p>
+</main>
+<script src="mock.js"></script>
+</body>
+</html>
