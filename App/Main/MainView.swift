@@ -5,11 +5,14 @@ import SwiftUI
 struct MainView: View {
     @AppStorage(FirstRunModel.doneKey) private var isSetUp = false
     @State private var firstRun = MainView.makeFirstRun()
+    @Environment(Skills.self) private var skills
 
     var body: some View {
         Group {
             if let firstRun, !firstRun.run.isFinished {
                 FirstRunView(model: firstRun)
+            } else if skills.isShown {
+                SkillsView()
             } else {
                 LibraryView()
             }

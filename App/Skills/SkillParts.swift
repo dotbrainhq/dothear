@@ -1,0 +1,76 @@
+import DotHearCore
+import SwiftUI
+
+/// Meetings or Skills: the two things the one main window shows.
+struct SectionSwitch: View {
+    @Environment(Skills.self) private var skills
+
+    var body: some View {
+        HStack(spacing: 2) {
+            side("Meetings", isOn: !skills.isShown) { skills.isShown = false }
+            side("Skills", isOn: skills.isShown) {
+                skills.reload()
+                skills.isShown = true
+            }
+        }
+        .padding(2)
+        .background(Tokens.lineSoft, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func side(_ words: String, isOn: Bool, show: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6)
+        return Button(action: show) {
+            Text(words)
+                .font(Tokens.body)
+                .foregroundStyle(isOn ? Tokens.ink : Tokens.ink2)
+                .frame(maxWidth: .infinity)
+                .frame(height: 24)
+                .background(isOn ? Tokens.raised : .clear, in: shape)
+                .overlay(shape.strokeBorder(isOn ? Tokens.line : .clear, lineWidth: 1))
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .modifier(KeyboardRing(radius: 6))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// "On this Mac only", until the person chose an agent to write for their skills.
+/// From then on it says where rewritten dictation goes.
+struct WhereWordsGo: View {
+    @Environment(Skills.self) private var skills
+
+    var body: some View {
+        if let provider = skills.rewriter?.cli.kind.provider {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(Tokens.ok)
+                    Text("Meetings stay on this Mac").font(Tokens.label).foregroundStyle(Tokens.ink)
+                }
+                Text("Dictation a skill rewrites goes to \(provider).")
+                    .font(Tokens.small)
+                    .foregroundStyle(Tokens.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            Stay()
+        }
+    }
+}
+
+/// Picks the skill for apps that have none of their own.
+struct EverywhereSkillPicker: View {
+    @Environment(Skills.self) private var skills
+
+    var body: some View {
+        @Bindable var skills = skills
+        Picker("Skill for apps with no skill of their own", selection: $skills.everywhereID) {
+            ForEach(skills.all) { skill in
+                Text(skill.name).tag(skill.id)
+            }
+        }
+        .labelsHidden()
+        .fixedSize()
+    }
+}

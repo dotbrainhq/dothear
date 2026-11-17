@@ -1,0 +1,283 @@
+import AVFoundation
+import AppKit
+import Carbon.HIToolbox
+import DotHearCore
+import SwiftUI
+
+/// Dictation from any app: hold ⌃⌥Space and speak, let go, and the words are pasted
+/// where the caret is. A short press keeps it listening until the next press.
+@Observable
+final class DictationSession {
+    enum Phase: Equatable {
+        case idle
+        /// `locked` after a short press: listening goes on with the keys up.
+        case listening(locked: Bool)
+        case writing
+        case pasted
+        /// dotHear may not paste yet, so the words wait on the clipboard.
+        case copied
+        case nothingHeard
+        case cannotListen(String)
+    }
+
+    static let keys = "⌃⌥Space"
+    static let barCount = 6
+    /// A press shorter than this is a tap, which locks listening on.
+    private static let tap: Duration = .milliseconds(350)
+    /// Longest dictation, so a forgotten lock does not listen all day.
+    private static let longest: Duration = .seconds(300)
+
+    private(set) var phase = Phase.idle
+    /// The last few loudness readings, 0 to 1, oldest first.
+    private(set) var levels = [Float](repeating: 0, count: DictationSession.barCount)
+    /// True once words had to be copied because macOS does not let dotHear paste.
+    private(set) var needsPasteAccess = false
+
+    /// The skill this dictation is written with, picked from the app being typed in.
+    private(set) var skill = Skill.plain
+    /// The agent the words are with, while they are away being rewritten.
+    private(set) var sentTo: String?
+    /// Why the exact words were pasted although the skill rewrites.
+    private(set) var plainBecause: String?
+
+    private let meetings: MeetingSession
+    private let library: Library
+    private let skills: Skills
+    /// True while the Skills screen is trying a skill: nothing is pasted then.
+    private var isTest = false
+    private let overlay = DictationOverlay()
+    private var mic: MicCapture?
+    private var samples: [Float] = []
+    private var hearing: Task<Void, Never>?
+    private var limit: Task<Void, Never>?
+    private var leaving: Task<Void, Never>?
+    private var pressedAt = ContinuousClock.now
+    private var transcriber: (words: [String], made: ParakeetTranscriber)?
+    #if DEBUG
+        private var writesTo: URL?
+    #endif
+
+    init(meetings: MeetingSession, library: Library, skills: Skills) {
+        self.meetings = meetings
+        self.library = library
+        self.skills = skills
+        HotKeys.shared.on(
+            key: kVK_Space, modifiers: controlKey | optionKey,
+            perform: { [weak self] in self?.pressed() },
+            released: { [weak self] in self?.released() })
+    }
+
+    var canPaste: Bool { Paster.canPaste }
+
+    // MARK: The shortcut
+
+    private func pressed() {
+        guard !isTest else { return }
+        switch phase {
+        case .listening(locked: true): finish()
+        case .listening, .writing: break
+        default: begin()
+        }
+    }
+
+    private func released() {
+        guard phase == .listening(locked: false) else { return }
+        if ContinuousClock.now - pressedAt < Self.tap {
+            phase = .listening(locked: true)
+        } else {
+            finish()
+        }
+    }
+
+    // MARK: Listening
+
+    private func begin() {
+        leaving?.cancel()
+        if let reason = capture() {
+            return show(.cannotListen(reason), for: .seconds(4))
+        }
+        // The pill never becomes the front app, so this is the app being typed in.
+        let front = NSWorkspace.shared.frontmostApplication
+        skill = skills.skill(appName: front?.localizedName, bundleID: front?.bundleIdentifier)
+        plainBecause = nil
+        pressedAt = .now
+        phase = .listening(locked: false)
+        overlay.show(self)
+        limit = Task {
+            try? await Task.sleep(for: Self.longest)
+            if !Task.isCancelled { finish() }
+        }
+    }
+
+    /// Starts the microphone.
+    /// - Returns: Why it could not, in words for the person.
+    private func capture() -> String? {
+        if let reason = reasonNotToListen { return reason }
+        let mic = MicCapture()
+        guard let stream = try? mic.start() else { return "No microphone is connected" }
+        self.mic = mic
+        samples = []
+        levels = [Float](repeating: 0, count: Self.barCount)
+        hearing = Task {
+            for await chunk in stream {
+                samples.append(contentsOf: chunk)
+                levels = Array(levels.dropFirst()) + [Dictation.level(of: chunk)]
+            }
+        }
+        return nil
+    }
+
+    private var reasonNotToListen: String? {
+        if !UserDefaults.standard.bool(forKey: FirstRunModel.doneKey) {
+            return "Finish setting up dotHear first"
+        }
+        if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
+            return "The microphone is turned off for dotHear"
+        }
+        return meetings.hasModel ? nil : "The speech model is missing"
+    }
+
+    private func finish() {
+        guard case .listening = phase else { return }
+        limit?.cancel()
+        phase = .writing
+        mic?.stop()
+        mic = nil
+        Task {
+            // The stream ends once the microphone stops, so every sample is in.
+            await hearing?.value
+            await write(samples)
+            samples = []
+        }
+    }
+
+    private func write(_ samples: [Float]) async {
+        guard let said = await words(in: samples) else {
+            return show(.cannotListen("The speech model is missing"), for: .seconds(4))
+        }
+        guard !said.isEmpty else { return show(.nothingHeard, for: .seconds(3)) }
+        let text = await shaped(said)
+        #if DEBUG
+            if let writesTo {
+                try? text.write(to: writesTo, atomically: true, encoding: .utf8)
+                return show(Paster.canPaste ? .pasted : .copied, for: .seconds(6))
+            }
+        #endif
+        if Paster.deliver(text) {
+            show(.pasted, for: plainBecause == nil ? .seconds(2) : .seconds(5))
+        } else {
+            needsPasteAccess = true
+            show(.copied, for: .seconds(4))
+        }
+    }
+
+    /// - Returns: What was said, or nil when the speech model is not there.
+    private func words(in samples: [Float]) async -> String? {
+        guard let loaded = try? await meetings.loadedModel() else { return nil }
+        let words = library.words
+        if transcriber?.words != words {
+            transcriber = (words, await loaded.transcriber(knowing: words))
+        }
+        guard let made = transcriber?.made else { return nil }
+        return await Dictation.text(
+            from: samples, transcriber: made, detector: loaded.makeVoiceDetector())
+    }
+
+    /// The words the way the skill wants them. When the agent cannot be reached the exact
+    /// words are kept: a dictation is never lost to a rewrite.
+    private func shaped(_ said: String) async -> String {
+        guard skill.rewrites else { return said }
+        guard let rewriter = skills.rewriter else {
+            plainBecause = "No agent is chosen for \(skill.name)"
+            return said
+        }
+        let agent = rewriter.cli.kind.displayName
+        sentTo = agent
+        defer { sentTo = nil }
+        do {
+            return try await rewriter.rewrite(said, with: skill)
+        } catch {
+            plainBecause = "\(agent) did not answer"
+            return said
+        }
+    }
+
+    // MARK: Trying a skill
+
+    /// Starts listening for the Skills screen. No pill, and nothing is pasted.
+    /// - Returns: Why it could not, in words for the person.
+    func startTest() -> String? {
+        guard phase == .idle else { return "Finish the dictation first" }
+        if let reason = capture() { return reason }
+        isTest = true
+        phase = .listening(locked: true)
+        return nil
+    }
+
+    /// - Returns: What was said during the test.
+    func endTest() async -> String? {
+        guard isTest else { return nil }
+        mic?.stop()
+        mic = nil
+        await hearing?.value
+        let said = await words(in: samples)
+        samples = []
+        isTest = false
+        phase = .idle
+        return said
+    }
+
+    /// Leaves a result on the pill long enough to read, then takes the pill away.
+    private func show(_ result: Phase, for time: Duration) {
+        phase = result
+        overlay.show(self)
+        leaving?.cancel()
+        leaving = Task {
+            try? await Task.sleep(for: time)
+            guard !Task.isCancelled else { return }
+            phase = .idle
+            overlay.hide()
+        }
+    }
+
+    // MARK: Pasting
+
+    func askToPaste() {
+        Paster.askToPaste()
+    }
+
+    /// Called when the person comes back to dotHear, in case they allowed pasting.
+    func lookAgain() {
+        #if DEBUG
+            // A block asked for at launch stays up so it can be looked at.
+            if UserDefaults.standard.bool(forKey: "dictateNeedsAccess") { return }
+        #endif
+        if Paster.canPaste { needsPasteAccess = false }
+    }
+
+    #if DEBUG
+        /// `-dictate <audio file> -dictateOut <text file>` runs one dictation with nobody at
+        /// the keyboard: the pill listens for a few seconds, then the file's words are
+        /// written to the text file instead of being pasted into whatever app is in front.
+        func rehearseIfAsked() {
+            let defaults = UserDefaults.standard
+            guard let audio = defaults.string(forKey: "dictate"),
+                let out = defaults.string(forKey: "dictateOut"),
+                let heard = try? SpeechAudio.samples(fromFile: URL(fileURLWithPath: audio))
+            else { return }
+            writesTo = URL(fileURLWithPath: out)
+            if defaults.bool(forKey: "dictateNeedsAccess") { needsPasteAccess = true }
+            // `-dictateApp Slack` pretends that app is being typed in.
+            skill = skills.skill(appName: defaults.string(forKey: "dictateApp"), bundleID: nil)
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                phase = .listening(locked: defaults.bool(forKey: "dictateLocked"))
+                levels = [0.2, 0.55, 0.8, 0.4, 0.65, 0.25]
+                overlay.show(self)
+                try? await Task.sleep(for: .seconds(5))
+                phase = .writing
+                await write(heard)
+            }
+        }
+    #endif
+}

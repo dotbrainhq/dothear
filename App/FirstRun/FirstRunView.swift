@@ -241,7 +241,7 @@ struct FirstRunView: View {
             caption(
                 model.download == .failed
                     ? "The download stopped. Check the internet connection, then try again. It carries on from where it stopped."
-                    : "This is the only download dotHear makes. You can see it later in Settings, under connections."
+                    : "dotHear downloads nothing else unless you ask it to. You can see it later in Settings, under connections."
             )
         }
     }

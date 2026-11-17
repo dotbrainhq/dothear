@@ -1,0 +1,452 @@
+import DotHearCore
+import SwiftUI
+
+/// The Skills screen of the main window: every skill on the left, the one being edited
+/// on the right. From `mockups/skills.html`.
+struct SkillsView: View {
+    @Environment(Skills.self) private var skills
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: 236)
+                .frame(maxHeight: .infinity)
+                .background(Tokens.shell)
+            Divider().overlay(Tokens.line)
+            VStack(spacing: 0) {
+                if let trouble = skills.trouble {
+                    AlertBlock(
+                        icon: "folder", title: trouble,
+                        text: "Check that \(skills.store.folder.shortPath) is there and can be written to.",
+                        roomy: true
+                    ) {
+                        Button("OK") { skills.trouble = nil }.buttonStyle(LineButtonStyle())
+                    }
+                    .padding(EdgeInsets(top: 16, leading: 16, bottom: 0, trailing: 16))
+                }
+                SkillPage(skill: skills.selected).id(skills.selected.id)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Tokens.ground)
+        }
+        .ignoresSafeArea()
+        .frame(minWidth: 900, idealWidth: 1040, minHeight: 528, idealHeight: 648)
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionSwitch()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    group("Comes with dotHear", Skill.builtIn)
+                    group("Your skills", skills.own)
+                    if skills.own.isEmpty {
+                        Text("None yet. A skill is a Markdown file that says how to write what you dictate.")
+                            .font(Tokens.small)
+                            .foregroundStyle(Tokens.ink2)
+                            .lineSpacing(2)
+                            .padding(.horizontal, 8)
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+
+            VStack(spacing: 6) {
+                Button {
+                    skills.create()
+                } label: {
+                    Labeled("New skill", icon: "plus")
+                }
+                .buttonStyle(LineButtonStyle(wide: true))
+                Button("Open skills folder") { skills.showFolder() }
+                    .buttonStyle(QuietButtonStyle())
+            }
+            WhereWordsGo().padding(.horizontal, 8).padding(.bottom, 2)
+        }
+        .padding(EdgeInsets(top: 46, leading: 10, bottom: 12, trailing: 10))
+    }
+
+    @ViewBuilder private func group(_ title: String, _ list: [Skill]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(Tokens.sectionTitle)
+                .foregroundStyle(Tokens.ink2)
+                .padding(.horizontal, 8)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(list) { skill in
+                let isSelected = skill.id == skills.selected.id
+                Button {
+                    skills.selection = skill.id
+                } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(skill.name)
+                            .foregroundStyle(isSelected ? Tokens.accentInk : Tokens.ink)
+                        Text(used(skill))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(isSelected ? Tokens.accentInk.opacity(0.85) : Tokens.ink2)
+                    }
+                }
+                .buttonStyle(RowButtonStyle(selected: isSelected, roomy: true))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+    }
+
+    /// Where the skill is used, or what it does when it is used nowhere yet.
+    private func used(_ skill: Skill) -> String {
+        var places = skill.apps
+        if skills.everywhereID == skill.id { places.append(places.isEmpty ? "Every other app" : "every other app") }
+        if !places.isEmpty { return places.joined(separator: ", ") }
+        switch skill.id {
+        case Skill.plain.id: return "Your exact words"
+        case Skill.polished.id: return "Fixes filler and punctuation"
+        default: return "No app yet"
+        }
+    }
+}
+
+/// One skill: where it is used, who writes for it, its instructions, and a try-out.
+private struct SkillPage: View {
+    let skill: Skill
+    @Environment(Skills.self) private var skills
+    @Environment(DictationSession.self) private var dictation
+    @State private var draft: String
+    @State private var isAskingToDelete = false
+
+    init(skill: Skill) {
+        self.skill = skill
+        _draft = State(initialValue: skill.instructions)
+    }
+
+    private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(skill.name)
+                    .font(.system(size: 24, weight: .bold))
+                    .tracking(-0.4)
+                    .foregroundStyle(Tokens.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(skill.url?.shortPath ?? "Comes with dotHear")
+                    .font(Tokens.small)
+                    .foregroundStyle(Tokens.ink2)
+                    .textSelection(.enabled)
+                    .padding(.top, 3)
+
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 14) {
+                    GridRow {
+                        label("Use in")
+                        places
+                    }
+                    GridRow {
+                        label("Shortcut")
+                        HStack(spacing: 6) {
+                            Kbd(DictationSession.keys)
+                            Text("The one shortcut picks this skill in those apps")
+                                .font(Tokens.small).foregroundStyle(Tokens.ink2)
+                        }
+                    }
+                    GridRow {
+                        label("Written by")
+                        writer
+                    }
+                }
+                .padding(.top, 22)
+
+                if skill.rewrites {
+                    heading("Instructions").padding(.top, 28)
+                    instructions.padding(.top, 8)
+                    heading("Try it with your voice").padding(.top, 28)
+                    TryOut(skill: skill).padding(.top, 8)
+                }
+
+                if !skill.isBuiltIn {
+                    HStack {
+                        Label(
+                            trimmedDraft == skill.instructions ? "Saved to the file" : "Saving",
+                            systemImage: trimmedDraft == skill.instructions ? "checkmark" : "ellipsis"
+                        )
+                        .font(Tokens.small)
+                        .foregroundStyle(Tokens.ink2)
+                        Spacer()
+                        Button("Delete skill") { isAskingToDelete = true }
+                            .buttonStyle(LineButtonStyle())
+                    }
+                    .padding(.top, 28)
+                }
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(36)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // Typing saves by itself, once the person pauses.
+        .task(id: draft) {
+            guard !skill.isBuiltIn, trimmedDraft != skill.instructions else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            var changed = skill
+            changed.instructions = trimmedDraft
+            skills.save(changed)
+        }
+        .confirmationDialog(
+            "Move “\(skill.name)” to the Trash?", isPresented: $isAskingToDelete
+        ) {
+            Button("Move to Trash") { skills.moveToTrash(skill) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The file \(skill.id) goes to the Trash. You can put it back from there.")
+        }
+    }
+
+    private func label(_ words: String) -> some View {
+        Text(words)
+            .font(Tokens.label)
+            .foregroundStyle(Tokens.ink2)
+            .frame(width: 84, alignment: .leading)
+    }
+
+    private func heading(_ words: String) -> some View {
+        Text(words)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(Tokens.ink)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: Use in
+
+    private var places: some View {
+        let isEverywhere = skills.everywhereID == skill.id
+        return Flow(spacing: 6) {
+            ForEach(skill.apps, id: \.self) { app in
+                Chip(words: app, removeLabel: "Stop using \(skill.name) in \(app)") {
+                    skills.removeApp(app, from: skill)
+                }
+            }
+            if isEverywhere {
+                Chip(
+                    words: "Every other app",
+                    removeLabel: "Use Plain in every other app",
+                    // Plain is what is left when nothing else is chosen, so it cannot be removed.
+                    remove: skill.rewrites ? { skills.everywhereID = Skill.plain.id } : nil)
+            }
+            if !skill.isBuiltIn {
+                Button {
+                    skills.addApp(to: skill)
+                } label: {
+                    Labeled("Add app", icon: "plus")
+                }
+                .buttonStyle(LineButtonStyle())
+            }
+            if !isEverywhere {
+                Button("Use in every other app") { skills.everywhereID = skill.id }
+                    .buttonStyle(LineButtonStyle())
+            }
+        }
+    }
+
+    // MARK: Written by
+
+    @ViewBuilder private var writer: some View {
+        if skill.rewrites {
+            @Bindable var skills = skills
+            VStack(alignment: .leading, spacing: 6) {
+                Picker("Written by", selection: $skills.engine) {
+                    Text("No one yet").tag(AgentCLI.Kind?.none)
+                    ForEach(AgentCLI.Kind.allCases, id: \.self) { kind in
+                        if skills.agents.contains(where: { $0.kind == kind }) {
+                            Text(kind.displayName).tag(Optional(kind))
+                        } else if skills.engine == kind {
+                            Text("\(kind.displayName), not found").tag(Optional(kind))
+                        }
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                Text(writerNote)
+                    .font(Tokens.small)
+                    .foregroundStyle(Tokens.ink2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            Stay(more: "Your exact words, pasted at once.")
+        }
+    }
+
+    private var writerNote: String {
+        if let rewriter = skills.rewriter {
+            let kind = rewriter.cli.kind
+            return
+                "Sends what you dictate with this skill to \(kind.provider), through \(kind.displayName) on this Mac and its own sign-in. Every skill uses the same writer."
+        }
+        if skills.engine != nil {
+            return "That agent is no longer on this Mac. Until one is chosen, your exact words are pasted."
+        }
+        if skills.agents.isEmpty {
+            return "dotHear looks for Claude Code and Codex and found neither. Until one is installed and chosen, your exact words are pasted."
+        }
+        return "Choose your own agent to write with this skill. Until then your exact words are pasted, and nothing leaves this Mac."
+    }
+
+    // MARK: Instructions
+
+    @ViewBuilder private var instructions: some View {
+        let shape = RoundedRectangle(cornerRadius: 8)
+        Group {
+            if skill.isBuiltIn {
+                Text(skill.instructions)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            } else {
+                TextEditor(text: $draft)
+                    .scrollContentBackground(.hidden)
+                    .tint(Tokens.ink)
+                    .padding(EdgeInsets(top: 10, leading: 7, bottom: 10, trailing: 7))
+                    .frame(minHeight: 190)
+                    .accessibilityLabel("Skill instructions")
+            }
+        }
+        .font(.system(size: 13.5))
+        .lineSpacing(4)
+        .foregroundStyle(Tokens.ink)
+        .background(Tokens.raised, in: shape)
+        .overlay(shape.strokeBorder(Tokens.line, lineWidth: 1))
+    }
+}
+
+/// "You said" beside what the skill wrote. Nothing is pasted anywhere during a test.
+private struct TryOut: View {
+    let skill: Skill
+    @Environment(Skills.self) private var skills
+    @Environment(DictationSession.self) private var dictation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                side("You said", skills.said, empty: "Speak a sentence the way you would dictate it.")
+                side(
+                    "\(skill.name) wrote", skills.wrote,
+                    empty: "What \(skill.name) makes of it shows here.")
+            }
+            HStack(spacing: 8) {
+                Button {
+                    skills.speak(with: dictation)
+                } label: {
+                    if skills.trial == .listening {
+                        Labeled("Stop and write", icon: "stop.fill")
+                    } else {
+                        Labeled("Speak a new test", icon: "mic.fill")
+                    }
+                }
+                .buttonStyle(LineButtonStyle())
+                .disabled(skills.trial == .writing)
+                Button("Run again") { skills.runAgain() }
+                    .buttonStyle(LineButtonStyle())
+                    .disabled(skills.said.isEmpty || skills.trial == .writing || skills.trial == .listening)
+                switch skills.trial {
+                case .listening: Sign(state: .listening(elapsed: ""))
+                case .writing: Sign(state: .busy("Writing"))
+                default: EmptyView()
+                }
+                Spacer(minLength: 0)
+            }
+            if case .failed(let reason) = skills.trial {
+                Label(reason, systemImage: "exclamationmark.circle")
+                    .font(Tokens.small)
+                    .foregroundStyle(Tokens.ink)
+            }
+            Text("Nothing is pasted anywhere during a test.")
+                .font(Tokens.small)
+                .foregroundStyle(Tokens.ink2)
+        }
+    }
+
+    private func side(_ title: String, _ words: String, empty: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8)
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(Tokens.sectionTitle).foregroundStyle(Tokens.ink2)
+            Text(words.isEmpty ? empty : words)
+                .font(.system(size: 13.5))
+                .lineSpacing(3)
+                .foregroundStyle(words.isEmpty ? Tokens.ink2 : Tokens.ink)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+        .background(Tokens.raised, in: shape)
+        .overlay(shape.strokeBorder(Tokens.line, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// An app a skill is used in, with a way to take it off.
+private struct Chip: View {
+    let words: String
+    let removeLabel: String
+    var remove: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Text(words).font(Tokens.body).foregroundStyle(Tokens.ink)
+            if let remove {
+                Button(action: remove) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Tokens.ink2)
+                        .frame(width: 22, height: Tokens.controlHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .modifier(KeyboardRing(radius: 5))
+                .accessibilityLabel(removeLabel)
+            }
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, remove == nil ? 10 : 2)
+        .frame(height: Tokens.controlHeight)
+        .background(Tokens.accentSoft, in: RoundedRectangle(cornerRadius: Tokens.controlRadius))
+    }
+}
+
+/// Lays chips and buttons out in rows, wrapping when a row is full.
+private struct Flow: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(width: proposal.width ?? .infinity, subviews).size
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        let points = arrange(width: bounds.width, subviews).points
+        for (subview, point) in zip(subviews, points) {
+            subview.place(
+                at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+        }
+    }
+
+    private func arrange(width: CGFloat, _ subviews: Subviews) -> (size: CGSize, points: [CGPoint]) {
+        var points: [CGPoint] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var widest: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return (CGSize(width: widest, height: y + rowHeight), points)
+    }
+}

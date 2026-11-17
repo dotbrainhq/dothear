@@ -2,22 +2,50 @@ import SwiftUI
 
 @main
 struct DotHearApp: App {
+    @State private var library: Library
+    @State private var session: MeetingSession
+    @State private var dictation: DictationSession
+    @State private var skills: Skills
+
+    init() {
+        let library = Library()
+        let session = MeetingSession(library: library)
+        _library = State(initialValue: library)
+        _session = State(initialValue: session)
+        let skills = Skills()
+        _skills = State(initialValue: skills)
+        _dictation = State(
+            initialValue: DictationSession(meetings: session, library: library, skills: skills))
+    }
+
     var body: some Scene {
         Window("dotHear", id: "main") {
-            MainView()
+            MainView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills))
+                #if DEBUG
+                    .modifier(DebugOpening(session: session, dictation: dictation))
+                #endif
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
-        #if DEBUG
-            .commands {
-                CommandMenu("Debug") { ListeningCheckCommand() }
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                MeetingCommands(library: library, session: session)
             }
-        #endif
+            #if DEBUG
+                CommandMenu("Debug") { ListeningCheckCommand() }
+            #endif
+        }
 
         MenuBarExtra {
-            PanelView()
+            PanelView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills))
         } label: {
-            Image("MenuBarIdle").accessibilityLabel("dotHear")
+            // The lit sign and the running time, so listening shows from any app.
+            if session.meeting != nil {
+                Image("MenuBarListening2")
+                Text(session.clock).monospacedDigit()
+            } else {
+                Image("MenuBarIdle").accessibilityLabel("dotHear")
+            }
         }
         .menuBarExtraStyle(.window)
 
@@ -25,7 +53,74 @@ struct DotHearApp: App {
             Window("Listening check", id: "listening-check") {
                 ListeningCheckView()
             }
+            // The panel in a window, so it can be looked at without the menu bar.
+            Window("Panel check", id: "panel-check") {
+                PanelView()
+                    .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills))
+            }
+            .windowResizability(.contentSize)
         #endif
+    }
+}
+
+/// What every window needs: the one library, the one meeting session, and a second look
+/// at the permissions whenever the person comes back from System Settings.
+private struct Shared: ViewModifier {
+    let library: Library
+    let session: MeetingSession
+    let dictation: DictationSession
+    let skills: Skills
+
+    func body(content: Content) -> some View {
+        content
+            .environment(library)
+            .environment(session)
+            .environment(dictation)
+            .environment(skills)
+            .onReceive(
+                NotificationCenter.default.publisher(
+                    for: NSApplication.didBecomeActiveNotification)
+            ) { _ in
+                session.lookAgain()
+                dictation.lookAgain()
+                skills.reload()
+            }
+    }
+}
+
+private struct MeetingCommands: View {
+    let library: Library
+    let session: MeetingSession
+    @Environment(\.openWindow) private var openWindow
+    @AppStorage(FirstRunModel.doneKey) private var isSetUp = false
+
+    var body: some View {
+        if session.meeting == nil {
+            Button("Start meeting") {
+                session.start()
+                openWindow(id: "main")
+            }
+            .keyboardShortcut("n")
+            .disabled(!isSetUp || !session.canStart)
+        } else {
+            Button("Stop and save") { session.stop() }
+                .keyboardShortcut(".")
+                .disabled(!session.isListening)
+        }
+        Button("Mark moment") { session.markMoment() }
+            .keyboardShortcut("k")
+            .disabled(!session.isListening)
+        Button("Show transcript") {
+            library.showsLive = true
+            openWindow(id: "main")
+        }
+        .keyboardShortcut("t")
+        .disabled(session.meeting == nil)
+        Divider()
+        Button("Choose meetings folder…") { library.chooseFolder() }
+            .disabled(session.meeting != nil)
+        Button("Show meetings folder") { library.showFolder() }
+        Button("Edit word list…") { library.editWords() }
     }
 }
 
@@ -35,6 +130,27 @@ struct DotHearApp: App {
 
         var body: some View {
             Button("Listening check") { openWindow(id: "listening-check") }
+            Button("Panel check") { openWindow(id: "panel-check") }
+        }
+    }
+
+    /// `-show panel` opens the panel in a window at launch; `-rehearse 40` runs a meeting;
+    /// `-dark YES` draws the app in dark mode.
+    private struct DebugOpening: ViewModifier {
+        let session: MeetingSession
+        let dictation: DictationSession
+        @Environment(\.openWindow) private var openWindow
+
+        func body(content: Content) -> some View {
+            content.task {
+                if UserDefaults.standard.bool(forKey: "dark") {
+                    NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+                }
+                let shown = UserDefaults.standard.string(forKey: "show") ?? ""
+                if shown.contains("panel") { openWindow(id: "panel-check") }
+                session.rehearseIfAsked()
+                dictation.rehearseIfAsked()
+            }
         }
     }
 #endif

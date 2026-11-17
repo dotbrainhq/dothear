@@ -1,46 +1,246 @@
+import DotHearCore
 import SwiftUI
 
-/// The panel under the menu bar item. Only the frame for now: the sign on top, where the words go at the bottom.
+/// The panel under the menu bar item: start, stop, and the last few meetings.
 struct PanelView: View {
+    @Environment(MeetingSession.self) private var session
+    @Environment(Library.self) private var library
+    @Environment(DictationSession.self) private var dictation
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(FirstRunModel.doneKey) private var isSetUp = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Sign(state: .notListening)
+                Sign(state: session.sign)
                 Spacer()
             }
             .padding(.horizontal, Tokens.pad)
             .padding(.top, 12)
             .padding(.bottom, 10)
 
-            Divider().overlay(Tokens.line)
+            VStack(alignment: .leading, spacing: 10) {
+                if !isSetUp {
+                    setUpFirst
+                } else if let meeting = session.meeting {
+                    listening(meeting)
+                } else {
+                    notListening
+                }
+            }
+            .padding(.horizontal, Tokens.pad)
+            .padding(.bottom, 12)
 
-            HStack(spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Tokens.ok)
-                    Text("On this Mac only")
-                        .font(Tokens.label)
-                        .foregroundStyle(Tokens.ink)
-                }
-                .accessibilityElement(children: .combine)
+            if isSetUp {
+                Divider().overlay(Tokens.line)
+                dictating
+            }
+
+            if isSetUp, session.meeting == nil {
+                Divider().overlay(Tokens.line)
+                recent
+            }
+
+            Divider().overlay(Tokens.line)
+            HStack(spacing: 4) {
+                Stay()
                 Spacer()
-                Button("Open library") {
-                    openWindow(id: "main")
-                    NSApplication.shared.activate()
-                }
-                .buttonStyle(QuietButtonStyle())
+                Button("Open library") { open("main") }
+                    .buttonStyle(QuietButtonStyle())
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .buttonStyle(QuietButtonStyle())
                     .keyboardShortcut("q")
             }
-            .padding(.horizontal, Tokens.pad)
+            .padding(.leading, Tokens.pad)
+            .padding(.trailing, 4)
             .padding(.vertical, 9)
             .background(Tokens.shell)
         }
         .frame(width: Tokens.panelWidth)
         .background(Tokens.ground)
+        .focusEffectDisabled()
+        .onAppear { session.lookAgain() }
+    }
+
+    // MARK: States
+
+    @ViewBuilder private var setUpFirst: some View {
+        Text("Finish setting up dotHear, then meetings start from here.")
+            .font(Tokens.small)
+            .foregroundStyle(Tokens.ink2)
+            .fixedSize(horizontal: false, vertical: true)
+        Button("Finish setting up") { open("main") }
+            .buttonStyle(InkButtonStyle(wide: true))
+    }
+
+    @ViewBuilder private var notListening: some View {
+        if session.showsProblem { ProblemBlocks() }
+        Button {
+            session.start()
+        } label: {
+            Labeled("Start meeting", icon: "mic.fill")
+        }
+        .buttonStyle(InkButtonStyle(wide: true))
+        .disabled(!session.canStart)
+
+        HStack(spacing: 10) {
+            Text(
+                session.outcome == .nothingHeard
+                    ? "Nothing was said, so nothing was saved"
+                    : "Records your mic and the Mac's sound"
+            )
+            .font(Tokens.small)
+            .foregroundStyle(Tokens.ink2)
+            Spacer()
+            Kbd("⌃⌥M")
+        }
+
+        if let app = session.callApp, session.canStart {
+            HStack(spacing: 8) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Tokens.ink)
+                    .accessibilityHidden(true)
+                Text("\(app) is using the microphone")
+                    .font(Tokens.small)
+                    .foregroundStyle(Tokens.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Start") { session.start() }
+                    .buttonStyle(LineButtonStyle())
+                    .accessibilityLabel("Start meeting")
+            }
+            .padding(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 8))
+            .background(Tokens.accentSoft, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Tokens.line, lineWidth: 1))
+        }
+    }
+
+    @ViewBuilder private func listening(_ meeting: Meeting) -> some View {
+        Text(meeting.source.map { "\(meeting.title), from \($0)" } ?? meeting.title)
+            .font(Tokens.small)
+            .foregroundStyle(Tokens.ink2)
+            .lineLimit(1)
+
+        if session.showsProblem { ProblemBlocks() }
+
+        let last = meeting.lines.suffix(2)
+        if !last.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(last) { line in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Who(speaker: line.speaker).frame(width: 38, alignment: .leading)
+                        Text(line.text)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(line.isFinal ? Tokens.ink : Tokens.ink3)
+                            .lineLimit(3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .padding(10)
+            .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Tokens.line, lineWidth: 1))
+        }
+
+        HStack(spacing: 8) {
+            Button("Open transcript") {
+                library.showsLive = true
+                open("main")
+            }
+                .buttonStyle(LineButtonStyle(wide: true))
+            Button {
+                session.markMoment()
+            } label: {
+                Labeled("Mark moment", icon: "flag")
+            }
+            .buttonStyle(LineButtonStyle(wide: true))
+            .disabled(meeting.lines.isEmpty || !session.isListening)
+        }
+
+        Button {
+            session.stop()
+        } label: {
+            Labeled("Stop and save", icon: "stop.fill")
+        }
+        .buttonStyle(InkButtonStyle(wide: true))
+        .disabled(!session.isListening)
+        .padding(.top, 6)
+    }
+
+    private var dictating: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Dictation")
+                .font(Tokens.sectionTitle)
+                .foregroundStyle(Tokens.ink2)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 5) {
+                Text("Hold")
+                Kbd(DictationSession.keys)
+                Text("in any app and speak")
+                Spacer(minLength: 0)
+            }
+            .font(Tokens.small)
+            .foregroundStyle(Tokens.ink2)
+            HStack(spacing: 6) {
+                Text("Written with").font(Tokens.small).foregroundStyle(Tokens.ink2)
+                EverywhereSkillPicker()
+                Spacer(minLength: 0)
+            }
+            if dictation.needsPasteAccess { PasteAccessBlock().padding(.top, 4) }
+        }
+        .padding(.horizontal, Tokens.pad)
+        .padding(.vertical, 10)
+    }
+
+    private var recent: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Recent meetings")
+                .font(Tokens.sectionTitle)
+                .foregroundStyle(Tokens.ink2)
+                .accessibilityAddTraits(.isHeader)
+            if library.meetings.isEmpty {
+                VStack(spacing: 3) {
+                    Text("No meetings yet")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Tokens.ink)
+                    Text("Start one here, or join a call and dotHear will offer to listen.")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Tokens.ink2)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 12)
+                .padding(.bottom, 2)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(library.meetings.prefix(3)) { saved in
+                        Button {
+                            library.query = ""
+                            library.selection = saved.url
+                            open("main")
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(saved.meeting.title)
+                                    .foregroundStyle(Tokens.ink)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text(saved.meeting.listed)
+                                    .font(Tokens.small)
+                                    .monospacedDigit()
+                                    .foregroundStyle(Tokens.ink2)
+                            }
+                        }
+                        .buttonStyle(RowButtonStyle())
+                    }
+                }
+                .padding(.horizontal, -6)
+            }
+        }
+        .padding(EdgeInsets(top: 10, leading: Tokens.pad, bottom: 12, trailing: Tokens.pad))
+    }
+
+    private func open(_ window: String) {
+        openWindow(id: window)
+        NSApplication.shared.activate()
     }
 }
