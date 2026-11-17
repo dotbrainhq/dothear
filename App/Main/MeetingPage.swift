@@ -12,6 +12,7 @@ struct MeetingPage: View {
     @State private var showsSummary = false
     @State private var title = ""
     @State private var query = ""
+    @State private var isSearching = false
     @State private var nextMatch = 0
     @State private var isAskingToDelete = false
     @FocusState private var isNaming: Bool
@@ -53,8 +54,9 @@ struct MeetingPage: View {
         }
         .onAppear {
             title = meeting.title
-            // A meeting with a summary opens on it; the transcript is one click away.
-            showsSummary = meeting.summary != nil || isWriting
+            // A finished meeting opens on its summary, written or not; the transcript is
+            // one click away.
+            showsSummary = true
             #if DEBUG
                 // `-query refund` opens the page already searching; `-meetingTab summary`
                 // or `transcript` picks the side.
@@ -67,6 +69,13 @@ struct MeetingPage: View {
         }
         .onChange(of: isWriting) { _, writing in
             if writing { showsSummary = true }
+        }
+        .onChange(of: showsSummary) { _, summary in
+            // Leaving the transcript ends the search, so it is not waiting open on return.
+            if summary {
+                query = ""
+                isSearching = false
+            }
         }
         .confirmationDialog(
             "Move “\(meeting.title)” to the Trash?", isPresented: $isAskingToDelete
@@ -120,13 +129,11 @@ struct MeetingPage: View {
             HStack(spacing: 8) {
                 SideSwitch(showsSummary: $showsSummary)
                 if !showsSummary {
-                    SearchField(
-                        prompt: "Search this meeting", text: $query,
+                    MeetingSearch(
+                        text: $query, isOpen: $isSearching,
                         count: query.trimmingCharacters(in: .whitespaces).isEmpty
                             ? nil : "\(meeting.lines(matching: query).count) found"
                     ) { nextMatch += 1 }
-                    // The one part that gives way when the window is narrow.
-                    .frame(minWidth: 170, maxWidth: 300)
                 }
                 Spacer(minLength: 0)
                 if showsSummary, let summary = meeting.summary {
@@ -134,34 +141,37 @@ struct MeetingPage: View {
                 } else if !showsSummary {
                     CopyButton(words: "Copy transcript") { Meeting.plainText(meeting.lines) }
                 }
-                // The two things done once in a while share one button, so the switch
-                // and the search are never squeezed.
-                Menu {
-                    Button("Export…", action: export)
-                    Button("Show in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([saved.url])
+                // While the search is open these two keep their place and give up their
+                // words, so the row never has to truncate anything.
+                Button(action: export) {
+                    if searchIsOpen {
+                        Image(systemName: "square.and.arrow.up")
+                    } else {
+                        Labeled("Export…", icon: "square.and.arrow.up")
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Tokens.ink)
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .frame(width: 34, height: Tokens.controlHeight)
-                .background(Tokens.raised, in: RoundedRectangle(cornerRadius: Tokens.controlRadius))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Tokens.controlRadius)
-                        .strokeBorder(Tokens.line, lineWidth: 1)
-                )
-                .fixedSize()
-                .help("Export or show in Finder")
-                .accessibilityLabel("More")
+                .buttonStyle(LineButtonStyle())
+                .help("Export this meeting")
+                .accessibilityLabel("Export")
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([saved.url])
+                } label: {
+                    if searchIsOpen {
+                        Image(systemName: "folder")
+                    } else {
+                        Labeled("Show in Finder", icon: "folder")
+                    }
+                }
+                .buttonStyle(LineButtonStyle())
+                .help("Show the meeting file in Finder")
+                .accessibilityLabel("Show in Finder")
             }
             .padding(.top, 14)
         }
         .padding(EdgeInsets(top: 22, leading: 20, bottom: 16, trailing: 20))
     }
+
+    private var searchIsOpen: Bool { !showsSummary && (isSearching || !query.isEmpty) }
 
     // MARK: Summary
 
@@ -346,6 +356,106 @@ struct MeetingPage: View {
 }
 
 /// Summary or transcript: the two sides of a meeting's page.
+/// The search starts as one small button and opens into a field when asked for, so it
+/// takes room in the row only while someone is searching.
+private struct MeetingSearch: View {
+    @Binding var text: String
+    @Binding var isOpen: Bool
+    var count: String?
+    var submit: () -> Void
+    @FocusState private var isFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var shown: Bool { isOpen || !text.isEmpty }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Tokens.controlRadius)
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(shown ? Tokens.ink3 : Tokens.ink)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            if shown {
+                TextField("Search this meeting", text: $text)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Tokens.ink)
+                    .focused($isFocused)
+                    .onSubmit(submit)
+                    .onExitCommand {
+                        // Esc clears what was typed first, then closes the field.
+                        if text.isEmpty {
+                            isFocused = false
+                            set(false)
+                        } else {
+                            text = ""
+                        }
+                    }
+                    .accessibilityLabel("Search this meeting")
+                    .transition(.identity)
+                if let count {
+                    Text(count)
+                        .font(.system(size: 11))
+                        .monospacedDigit()
+                        .foregroundStyle(Tokens.ink2)
+                        .fixedSize()
+                        .transition(.identity)
+                }
+                Button {
+                    text = ""
+                    isFocused = false
+                    set(false)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Tokens.ink2)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .modifier(KeyboardRing(radius: 5))
+                .help("Close search")
+                .accessibilityLabel("Close search")
+                .transition(.identity)
+            }
+        }
+        .padding(.leading, 9)
+        .padding(.trailing, shown ? 5 : 9)
+        // Open, it takes what the row can spare and no more, so nothing is pushed out.
+        .frame(
+            minWidth: shown ? 150 : 34, maxWidth: shown ? 250 : 34,
+            minHeight: Tokens.controlHeight, maxHeight: Tokens.controlHeight, alignment: .leading
+        )
+        .background(Tokens.raised, in: shape)
+        .clipShape(shape)
+        .overlay(
+            shape.strokeBorder(isFocused ? Tokens.ink : Tokens.line, lineWidth: isFocused ? 1.5 : 1)
+        )
+        .overlay {
+            if !shown {
+                Button {
+                    set(true)
+                    Task { isFocused = true }
+                } label: {
+                    Color.clear.contentShape(shape)
+                }
+                .buttonStyle(.plain)
+                .modifier(KeyboardRing(radius: Tokens.controlRadius))
+                .help("Search this meeting")
+                .accessibilityLabel("Search this meeting")
+            }
+        }
+        .onChange(of: isFocused) { _, focused in
+            if !focused, text.isEmpty { set(false) }
+        }
+    }
+
+    private func set(_ open: Bool) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { isOpen = open }
+    }
+}
+
 private struct SideSwitch: View {
     @Binding var showsSummary: Bool
 
@@ -386,7 +496,7 @@ private struct SideSwitch: View {
 }
 
 /// One thing to do, with who does it. A click ticks it off, and the tick is saved in the file.
-private struct ActionRow: View {
+struct ActionRow: View {
     let item: ActionItem
     let toggle: () -> Void
 

@@ -14,6 +14,8 @@ final class Library {
     var selection: URL?
     /// True while the main window shows the meeting being heard instead of a saved one.
     var showsLive = false
+    /// True while one saved meeting fills the window; false on the home page.
+    var isReading = false
     /// The small model that checks for the person's own words: fine, on its way, or it failed.
     enum WordModel: Equatable { case ready, downloading, failed }
     private(set) var wordModel = WordModel.ready
@@ -49,9 +51,23 @@ final class Library {
         shown.first { $0.url == selection }
     }
 
+    /// The meeting that fills the window. The search on the home page does not hide it.
+    var reading: MeetingStore.Saved? {
+        isReading ? meetings.first { $0.url == selection } : nil
+    }
+
+    func open(_ url: URL) {
+        selection = url
+        showsLive = false
+        isReading = true
+    }
+
     func reload(select url: URL? = nil) {
         meetings = store.all()
-        if let url { selection = url }
+        if let url {
+            selection = url
+            isReading = true
+        }
         keepSelectionInView()
     }
 
@@ -72,6 +88,7 @@ final class Library {
     func moveToTrash(_ saved: MeetingStore.Saved) {
         do {
             try store.moveToTrash(saved.url)
+            isReading = false
             reload()
         } catch {
             trouble = "The meeting could not be moved to the Trash."
@@ -200,7 +217,10 @@ final class Library {
             // The lines get new identities when read back, so keep the same one selected by file.
             // A summary that arrives while another meeting is open must not pull the page away.
             let written = try store.save(meeting, replacing: url)
+            // A tick on the home page changes a meeting's file without opening it.
+            let wasReading = isReading
             reload(select: keepingSelection && selection != url ? nil : written)
+            isReading = wasReading
         } catch {
             trouble = words
         }

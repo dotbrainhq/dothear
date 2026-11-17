@@ -6,6 +6,7 @@ struct DotHearApp: App {
     @State private var session: MeetingSession
     @State private var dictation: DictationSession
     @State private var skills: Skills
+    @State private var agenda: Agenda
 
     init() {
         let library = Library()
@@ -14,6 +15,9 @@ struct DotHearApp: App {
         _session = State(initialValue: session)
         let skills = Skills()
         _skills = State(initialValue: skills)
+        let agenda = Agenda()
+        _agenda = State(initialValue: agenda)
+        session.eventTitle = { agenda.current(at: .now)?.title }
         _dictation = State(
             initialValue: DictationSession(meetings: session, library: library, skills: skills))
         // The local model writes a summary as soon as a meeting ends. An agent never does
@@ -26,7 +30,7 @@ struct DotHearApp: App {
 
     var body: some Scene {
         Window("dotHear", id: "main") {
-            MainView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills))
+            MainView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda))
                 #if DEBUG
                     .modifier(
                         DebugOpening(
@@ -45,7 +49,7 @@ struct DotHearApp: App {
         }
 
         MenuBarExtra {
-            PanelView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills))
+            PanelView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda))
         } label: {
             // The lit sign and the running time, so listening shows from any app.
             if session.meeting != nil {
@@ -59,7 +63,7 @@ struct DotHearApp: App {
 
         Settings {
             SettingsView()
-                .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills))
+                .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda))
         }
 
         #if DEBUG
@@ -69,7 +73,7 @@ struct DotHearApp: App {
             // The panel in a window, so it can be looked at without the menu bar.
             Window("Panel check", id: "panel-check") {
                 PanelView()
-                    .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills))
+                    .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda))
             }
             .windowResizability(.contentSize)
         #endif
@@ -83,9 +87,11 @@ private struct Shared: ViewModifier {
     let session: MeetingSession
     let dictation: DictationSession
     let skills: Skills
+    let agenda: Agenda
 
     func body(content: Content) -> some View {
         content
+            .environment(agenda)
             .environment(library)
             .environment(session)
             .environment(dictation)
@@ -97,6 +103,7 @@ private struct Shared: ViewModifier {
                 session.lookAgain()
                 dictation.lookAgain()
                 skills.reload()
+                agenda.lookAgain()
             }
     }
 }
@@ -166,6 +173,8 @@ private struct MeetingCommands: View {
                 let shown = UserDefaults.standard.string(forKey: "show") ?? ""
                 if shown.contains("panel") { openWindow(id: "panel-check") }
                 if shown.contains("settings") { openSettings() }
+                // `-show meeting` opens the newest meeting instead of the home page.
+                if shown.contains("meeting") { library.isReading = true }
                 if UserDefaults.standard.bool(forKey: "summarize") {
                     // The agents are looked for after launch; give that a moment.
                     for _ in 0..<20 where skills.rewriter == nil {
@@ -177,6 +186,8 @@ private struct MeetingCommands: View {
                 }
                 session.rehearseIfAsked()
                 dictation.rehearseIfAsked()
+                // `-show home` stays on the home page while a rehearsed meeting runs.
+                if shown.contains("home") { library.showsLive = false }
             }
         }
     }

@@ -1,19 +1,16 @@
 import DotHearCore
 import SwiftUI
 
-/// The main window: every meeting on the left, and on the right the one being read, or
-/// the one being heard while a meeting runs.
+/// The main window. It opens on home (`HomeView`). A meeting, heard or saved, then takes
+/// the whole window, with one button back.
 struct LibraryView: View {
     @Environment(MeetingSession.self) private var session
     @Environment(Library.self) private var library
     @Environment(DictationSession.self) private var dictation
 
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar
-                .frame(width: 236)
-                .frame(maxHeight: .infinity)
-                .background(Tokens.shell)
+        VStack(spacing: 0) {
+            bar
             Divider().overlay(Tokens.line)
             VStack(spacing: 0) {
                 if session.showsProblem || library.trouble != nil || library.wordModel != .ready
@@ -61,111 +58,47 @@ struct LibraryView: View {
         .frame(minWidth: 900, idealWidth: 1040, minHeight: 528, idealHeight: 648)
     }
 
-    // MARK: The list
+    // MARK: The bar
 
-    private var sidebar: some View {
+    /// The strip beside the window's three buttons: where you are, and the way back.
+    private var bar: some View {
         @Bindable var library = library
-        return VStack(alignment: .leading, spacing: 12) {
-            SectionSwitch()
-            SearchField(prompt: "Search all meetings", text: $library.query)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let meeting = session.meeting { now(meeting) }
-                    let today = library.shown.filter(\.meeting.isToday)
-                    let earlier = library.shown.filter { !$0.meeting.isToday }
-                    if library.meetings.isEmpty {
-                        if session.meeting == nil { note("None yet") }
-                    } else if library.shown.isEmpty {
-                        note("No meeting has those words")
-                    }
-                    group("Today", today)
-                    group("Earlier", earlier)
-                }
-            }
-            .scrollIndicators(.never)
-
-            if session.meeting == nil {
+        return HStack(spacing: 12) {
+            if showsLive || library.reading != nil {
                 Button {
-                    session.start()
+                    library.showsLive = false
+                    library.isReading = false
                 } label: {
-                    Labeled("Start meeting", icon: "mic.fill")
+                    Labeled("Meetings", icon: "chevron.left")
                 }
-                .buttonStyle(LineButtonStyle(wide: true))
-                .disabled(!session.canStart)
-            }
-            WhereWordsGo().padding(.horizontal, 8).padding(.bottom, 2)
-        }
-        // The top clears the window's three buttons.
-        .padding(EdgeInsets(top: 46, leading: 10, bottom: 12, trailing: 10))
-    }
-
-    private func note(_ words: String) -> some View {
-        Text(words).font(Tokens.body).foregroundStyle(Tokens.ink2).padding(.horizontal, 8)
-    }
-
-    /// The meeting being heard, kept at the top of the list until it is saved.
-    private func now(_ meeting: Meeting) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Now")
-                .font(Tokens.sectionTitle)
-                .foregroundStyle(Tokens.ink2)
-                .padding(.horizontal, 8)
-                .accessibilityAddTraits(.isHeader)
-            Button {
-                library.showsLive = true
-            } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(meeting.title)
-                        .foregroundStyle(showsLive ? Tokens.accentInk : Tokens.ink)
-                    HStack(spacing: 5) {
-                        Circle().fill(Tokens.lamp).frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
-                        Text("Listening, \(session.clock)")
-                            .font(.system(size: 11.5))
-                            .monospacedDigit()
-                            .foregroundStyle(showsLive ? Tokens.accentInk.opacity(0.85) : Tokens.ink2)
-                    }
+                .buttonStyle(LineButtonStyle())
+                .keyboardShortcut("[", modifiers: .command)
+                .help("Back to all meetings (⌘[)")
+                Spacer(minLength: 0)
+            } else {
+                SectionSwitch().frame(width: 196)
+                Spacer(minLength: 0)
+                SearchField(prompt: "Search all meetings", text: $library.query)
+                    .frame(width: 250)
+                SettingsLink {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 12, weight: .medium))
+                        .accessibilityLabel("Settings")
                 }
+                .buttonStyle(QuietButtonStyle(square: true))
+                .help("Settings (⌘,)")
             }
-            .buttonStyle(RowButtonStyle(selected: showsLive, roomy: true))
-            .accessibilityAddTraits(showsLive ? .isSelected : [])
         }
+        // The left side clears the window's three buttons.
+        .padding(EdgeInsets(top: 0, leading: 84, bottom: 0, trailing: 16))
+        .frame(height: 50)
+        .background(Tokens.shell)
     }
 
-    /// The right side shows the meeting being heard, or what became of it when nothing
-    /// was said. A saved meeting takes the page back by being picked.
+    /// The window shows the meeting being heard, or what became of it when nothing was
+    /// said. A saved meeting takes the page back by being picked.
     private var showsLive: Bool {
         library.showsLive && (session.phase != .idle || session.outcome == .nothingHeard)
-    }
-
-    @ViewBuilder private func group(_ title: String, _ meetings: [MeetingStore.Saved]) -> some View {
-        if !meetings.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(Tokens.sectionTitle)
-                    .foregroundStyle(Tokens.ink2)
-                    .padding(.horizontal, 8)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(meetings) { saved in
-                    let isSelected = !showsLive && saved.url == library.selection
-                    Button {
-                        library.selection = saved.url
-                        library.showsLive = false
-                    } label: {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(saved.meeting.title)
-                                .foregroundStyle(isSelected ? Tokens.accentInk : Tokens.ink)
-                            Text(saved.meeting.listed)
-                                .font(.system(size: 11.5))
-                                .monospacedDigit()
-                                .foregroundStyle(isSelected ? Tokens.accentInk.opacity(0.85) : Tokens.ink2)
-                        }
-                    }
-                    .buttonStyle(RowButtonStyle(selected: isSelected, roomy: true))
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                }
-            }
-        }
     }
 
     // MARK: The page
@@ -173,35 +106,10 @@ struct LibraryView: View {
     @ViewBuilder private var page: some View {
         if showsLive {
             LiveView()
-        } else if let saved = library.selected {
+        } else if let saved = library.reading {
             MeetingPage(saved: saved).id(saved.url)
-        } else if library.meetings.isEmpty {
-            resting(
-                "No meetings yet",
-                "Each meeting dotHear writes down is listed here, and saved as a plain file in \(library.store.folder.shortPath)."
-            )
         } else {
-            resting("Nothing found", "No meeting has those words in its title or in what was said.")
+            HomeView()
         }
-    }
-
-    private func resting(_ title: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Sign(state: session.sign)
-            Text(title)
-                .font(.system(size: 24, weight: .bold))
-                .tracking(-0.4)
-                .foregroundStyle(Tokens.ink)
-                .padding(.top, 10)
-                .accessibilityAddTraits(.isHeader)
-            Text(text)
-                .font(.system(size: 15))
-                .lineSpacing(3)
-                .foregroundStyle(Tokens.ink2)
-                .frame(maxWidth: 420, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(36)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

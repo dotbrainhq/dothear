@@ -27,6 +27,9 @@ final class MeetingSession {
     }
 
     private(set) var phase = Phase.idle
+    /// The calendar event going on when a meeting starts, if the calendar is shown.
+    /// The meeting takes its name.
+    var eventTitle: () -> String? = { nil }
     private(set) var meeting: Meeting?
     /// Seconds since the meeting started.
     private(set) var elapsed: TimeInterval = 0
@@ -181,7 +184,8 @@ final class MeetingSession {
         themSink = sink
         let started = Date.now
         meeting = Meeting(
-            title: Meeting.defaultTitle(source: callApp), started: started, source: callApp)
+            title: eventTitle() ?? Meeting.defaultTitle(source: callApp), started: started,
+            source: callApp)
         elapsed = 0
         savedURL = nil
         connectSystemAudio()

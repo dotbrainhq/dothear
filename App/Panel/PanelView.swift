@@ -217,7 +217,7 @@ struct PanelView: View {
                     ForEach(library.meetings.prefix(3)) { saved in
                         Button {
                             library.query = ""
-                            library.selection = saved.url
+                            library.open(saved.url)
                             open("main")
                         } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
