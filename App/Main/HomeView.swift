@@ -38,29 +38,27 @@ struct HomeView: View {
             .padding(.horizontal, -Self.side)
             .padding(.top, recorded.isEmpty ? 0 : 6)
             .padding(.bottom, 6)
-        switch agenda.access {
-        case .allowed:
+        if agenda.isShown {
             let ahead = agenda.ahead(of: now)
             ForEach(Array(ahead.enumerated()), id: \.element.id) { index, event in
                 if index > 0 { PageRule(soft: true) }
                 EventRow(event: event)
             }
-        case .notAsked where !agenda.isAskDismissed:
+        } else if agenda.canOffer {
             HomeNote(
                 title: "Your calendar can show here",
                 text:
-                    "What is coming up today, from the Calendar app on this Mac. Google and other accounts you added in macOS show too. dotHear only reads them."
+                    "What is coming up today, from the Calendar app on this Mac. Google and other accounts you added in macOS show too. dotHear only reads them. You can change this in Settings, under Privacy."
             ) {
                 Button {
-                    agenda.ask()
+                    agenda.show(true)
                 } label: {
                     Labeled("Show my calendar", icon: "calendar")
                 }
                 .buttonStyle(LineButtonStyle())
-                Button("Not now") { agenda.isAskDismissed = true }
+                Button("Not now") { agenda.show(false) }
                     .buttonStyle(QuietButtonStyle())
             }
-        default: EmptyView()
         }
         if library.meetings.isEmpty {
             HomeNote(
@@ -126,7 +124,7 @@ private struct NowLine: View {
                 minutes < 60
                     ? " in \(minutes) min"
                     : " at \(event.start.formatted(date: .omitted, time: .shortened))")
-        } else if agenda.access == .allowed {
+        } else if agenda.isShown {
             words("Nothing more on your calendar today", "", "")
         }
     }

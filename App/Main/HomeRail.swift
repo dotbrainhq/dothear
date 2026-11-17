@@ -32,7 +32,7 @@ struct HomeRail: View {
                 .padding(EdgeInsets(top: 26, leading: 22, bottom: 20, trailing: 22))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if agenda.access == .allowed {
+            if agenda.isShown {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 11))

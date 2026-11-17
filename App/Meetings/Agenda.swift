@@ -1,3 +1,4 @@
+import AppKit
 import EventKit
 import Foundation
 import Observation
@@ -20,14 +21,20 @@ final class Agenda {
 
     enum Access { case notAsked, allowed, refused }
 
-    static let dismissedKey = "calendarAskDismissed"
+    static let wantedKey = "showsCalendar"
 
     private(set) var access = Access.notAsked
     private(set) var events: [Event] = []
-    /// The person said "Not now" to showing the calendar on the home page.
-    var isAskDismissed = UserDefaults.standard.bool(forKey: Agenda.dismissedKey) {
-        didSet { UserDefaults.standard.set(isAskDismissed, forKey: Agenda.dismissedKey) }
+    /// What the person chose: yes from "Show my calendar" or the switch in Settings, no
+    /// from "Not now" or the switch, and nothing until they have said either.
+    private(set) var wanted = Agenda.storedChoice() {
+        didSet { UserDefaults.standard.set(wanted, forKey: Agenda.wantedKey) }
     }
+
+    /// The calendar is read and drawn. False means no event is read at all.
+    var isShown: Bool { access == .allowed && wanted != false }
+    /// Home may still offer the calendar: macOS was never asked and the person never chose.
+    var canOffer: Bool { access == .notAsked && wanted == nil }
 
     private let store = EKEventStore()
     private var isSample = false
@@ -36,15 +43,16 @@ final class Agenda {
         #if DEBUG
             // `-agenda sample` draws made-up events, `-agenda ask` the state before macOS
             // was asked, and `-agenda off` a refusal, all without touching the calendar.
+            // `-showsCalendar NO` with any of them is the switch in Settings turned off.
             switch UserDefaults.standard.string(forKey: "agenda") {
             case "sample":
                 isSample = true
                 access = .allowed
-                events = Self.sample()
+                reload()
                 return
             case "ask":
                 isSample = true
-                isAskDismissed = false
+                wanted = nil
                 return
             case "off":
                 isSample = true
@@ -74,12 +82,30 @@ final class Agenda {
         reload()
     }
 
-    /// Asks macOS to let dotHear read the calendar. macOS shows its own question once.
-    func ask() {
-        guard !isSample else { return }
-        store.requestFullAccessToEvents { [weak self] _, _ in
-            Task { @MainActor in self?.lookAgain() }
+    /// Turns the calendar on or off for the whole app. On asks macOS when it was never
+    /// asked; macOS shows its own question once. Off forgets the events already read.
+    func show(_ on: Bool) {
+        wanted = on
+        if on, access == .notAsked, !isSample {
+            store.requestFullAccessToEvents { [weak self] _, _ in
+                Task { @MainActor in self?.lookAgain() }
+            }
         }
+        reload()
+    }
+
+    /// Opens System Settings at Privacy & Security, Calendars: the only place the macOS
+    /// permission can be given back or taken away.
+    func openSystemSettings() {
+        let address = "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"
+        if let url = URL(string: address) { NSWorkspace.shared.open(url) }
+    }
+
+    /// The saved choice. "Not now" from before the switch existed counts as no.
+    private static func storedChoice() -> Bool? {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: wantedKey) != nil { return defaults.bool(forKey: wantedKey) }
+        return defaults.bool(forKey: "calendarAskDismissed") ? false : nil
     }
 
     // MARK: What the home page shows
@@ -105,7 +131,10 @@ final class Agenda {
     // MARK: Reading
 
     private func reload() {
-        guard access == .allowed else { return events = [] }
+        guard isShown else { return events = [] }
+        #if DEBUG
+            if isSample { return events = Self.sample() }
+        #endif
         let calendar = Calendar.current
         let from = calendar.startOfDay(for: .now)
         guard let to = calendar.date(byAdding: .day, value: 8, to: from) else { return }

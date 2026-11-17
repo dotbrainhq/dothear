@@ -303,6 +303,7 @@ struct SummariesPane: View {
 
 struct PrivacyPane: View {
     @Environment(Skills.self) private var skills
+    @Environment(Agenda.self) private var agenda
     @State private var sent: [ConnectionLog.Entry] = []
 
     var body: some View {
@@ -339,6 +340,49 @@ struct PrivacyPane: View {
                 "Audio is never saved. dotHear turns speech into text as it hears it and keeps only the text, in your meetings folder."
             )
         }
+        SettingsGroup(title: "Calendar") {
+            Toggle(isOn: Binding(get: { agenda.isShown }, set: { agenda.show($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Show my calendar on Home")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(agenda.access == .refused ? Tokens.ink3 : Tokens.ink)
+                    Text(
+                        "Today's events, what is up next and later this week, from the Calendar app on this Mac. A meeting started during an event takes its name. dotHear only reads, and sends nothing."
+                    )
+                    .font(Tokens.small)
+                    .foregroundStyle(agenda.access == .refused ? Tokens.ink3 : Tokens.ink2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .tint(Tokens.ink)
+            .disabled(agenda.access == .refused)
+            .padding(12)
+            .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Tokens.line, lineWidth: 1))
+            switch agenda.access {
+            case .notAsked:
+                SettingsNote("macOS has not been asked yet. Turning this on brings up its question once.")
+            case .allowed:
+                SettingsNote(
+                    agenda.isShown
+                        ? "Turning this off stops dotHear reading your events. The macOS permission itself can only be removed in System Settings."
+                        : "dotHear reads no events while this is off. The macOS permission itself can only be removed in System Settings."
+                )
+                calendarSettings
+            case .refused:
+                Text(
+                    "macOS is not letting dotHear read your calendar. Only you can change that: in System Settings, open Privacy & Security, then Calendars, and give dotHear full access."
+                )
+                .font(Tokens.small)
+                .foregroundStyle(Tokens.ink)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                calendarSettings
+            }
+        }
         SettingsGroup(
             title: "Connections dotHear has made",
             about: "Everything that has gone out from, or come in to, this Mac because of dotHear."
@@ -363,6 +407,15 @@ struct PrivacyPane: View {
             }
         }
         .onAppear { sent = skills.connections.entries() }
+    }
+
+    private var calendarSettings: some View {
+        Button {
+            agenda.openSystemSettings()
+        } label: {
+            Labeled("Open System Settings", icon: "arrow.up.forward.app")
+        }
+        .buttonStyle(LineButtonStyle())
     }
 
     private var lockedOut: String? {
