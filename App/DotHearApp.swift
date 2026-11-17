@@ -7,6 +7,7 @@ struct DotHearApp: App {
     @State private var dictation: DictationSession
     @State private var skills: Skills
     @State private var agenda: Agenda
+    @State private var updates: Updates
 
     init() {
         let library = Library()
@@ -17,6 +18,8 @@ struct DotHearApp: App {
         _skills = State(initialValue: skills)
         let agenda = Agenda()
         _agenda = State(initialValue: agenda)
+        _updates = State(
+            initialValue: Updates(skills: skills, meetingIsRunning: { session.meeting != nil }))
         session.eventTitle = { agenda.current(at: .now)?.title }
         _dictation = State(
             initialValue: DictationSession(meetings: session, library: library, skills: skills))
@@ -30,7 +33,7 @@ struct DotHearApp: App {
 
     var body: some Scene {
         Window("dotHear", id: "main") {
-            MainView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda))
+            MainView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates))
                 #if DEBUG
                     .modifier(
                         DebugOpening(
@@ -50,7 +53,7 @@ struct DotHearApp: App {
         }
 
         MenuBarExtra {
-            PanelView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda))
+            PanelView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates))
         } label: {
             // The lit sign and the running time, so listening shows from any app.
             if session.meeting != nil {
@@ -63,14 +66,14 @@ struct DotHearApp: App {
         .menuBarExtraStyle(.window)
 
         Window("About dotHear", id: "about") {
-            AboutView()
+            AboutView().environment(updates)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
 
         Settings {
             SettingsView()
-                .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda))
+                .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates))
         }
 
         #if DEBUG
@@ -80,7 +83,7 @@ struct DotHearApp: App {
             // The panel in a window, so it can be looked at without the menu bar.
             Window("Panel check", id: "panel-check") {
                 PanelView()
-                    .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda))
+                    .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates))
             }
             .windowResizability(.contentSize)
         #endif
@@ -95,10 +98,12 @@ private struct Shared: ViewModifier {
     let dictation: DictationSession
     let skills: Skills
     let agenda: Agenda
+    let updates: Updates
 
     func body(content: Content) -> some View {
         content
             .environment(agenda)
+            .environment(updates)
             .environment(library)
             .environment(session)
             .environment(dictation)

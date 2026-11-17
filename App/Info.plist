@@ -4,6 +4,12 @@
 <dict>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>dotHear listens to the sound your Mac plays so it can write down what the other side of a call says. The audio stays on this Mac.</string>
+	<key>SUFeedURL</key>
+	<string>$(SUFeedURL)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(SUPublicEDKey)</string>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>dotHear shows your upcoming meetings on its home page and names a meeting after the event it starts in. It only reads your calendar, and nothing leaves this Mac.</string>
 </dict>

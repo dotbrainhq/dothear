@@ -97,6 +97,10 @@ if $notarize; then
     spctl --assess --type open --context context:primary-signature --verbose=2 $dmg
 fi
 
+# Updates, not set up yet. Once the feed is hosted and the update key exists, this is the
+# place to sign the DMG for the feed and write its appcast entry. Until then SUFeedURL and
+# SUPublicEDKey in project.yml stay empty and the app makes no update check.
+
 step "Done"
 print "DMG: $dmg ($(du -h $dmg | cut -f1))"
 $notarize || print "Not notarized (--dev): it opens on this Mac only."

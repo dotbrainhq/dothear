@@ -6,6 +6,7 @@ import SwiftUI
 struct GeneralPane: View {
     @Environment(Library.self) private var library
     @Environment(MeetingSession.self) private var session
+    @Environment(Updates.self) private var updates
 
     var body: some View {
         SettingsGroup(
@@ -43,6 +44,79 @@ struct GeneralPane: View {
                     title: "Dictate", about: "Hold to talk, or tap to keep listening."
                 ) { Kbd(DictationSession.keys) }
             }
+        }
+        if updates.isOffered { UpdatesGroup() }
+    }
+}
+
+/// The switch for the daily check, and the version with a check by hand. Both are greyed
+/// while "Keep everything on this Mac" is on; the person's choice is kept underneath.
+private struct UpdatesGroup: View {
+    @Environment(Updates.self) private var updates
+
+    var body: some View {
+        let isOff = updates.isLocked || !updates.isSetUp
+        SettingsGroup(
+            title: "Updates",
+            about:
+                "A check asks dothear.com for the newest version number. It sends nothing about you or your meetings."
+        ) {
+            VStack(spacing: 0) {
+                Toggle(isOn: Binding(get: { updates.isOn }, set: { updates.choose($0) })) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: updates.isLocked ? "lock" : "arrow.down.to.line")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(isOff ? Tokens.ink3 : Tokens.ink)
+                            .frame(width: 18, height: 17)
+                            .accessibilityHidden(true)
+                        words(
+                            "Check for updates automatically",
+                            updates.isLocked
+                                ? "Off while “Keep everything on this Mac” is on. Turn that off in Privacy to check."
+                                : "Once a day. dotHear asks before it installs anything.",
+                            isOff: isOff)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.switch)
+                .tint(Tokens.ink)
+                .disabled(isOff)
+                .padding(12)
+                Rectangle().fill(Tokens.lineSoft).frame(height: 1)
+                HStack(alignment: .center, spacing: 10) {
+                    words(updates.title, updates.detail, isOff: isOff)
+                        .monospacedDigit()
+                        .padding(.leading, 28)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if updates.ready != nil {
+                        Button("Install and reopen") { updates.install() }
+                            .buttonStyle(InkButtonStyle(big: false))
+                    } else {
+                        Button("Check now") { updates.check() }
+                            .buttonStyle(LineButtonStyle())
+                            .disabled(!updates.canCheck)
+                    }
+                }
+                .padding(12)
+            }
+            .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Tokens.line, lineWidth: 1))
+            #if DEBUG
+                if !updates.isSetUp { SettingsNote("Updates are not set up in this build.") }
+            #endif
+        }
+    }
+
+    private func words(_ title: String, _ about: String, isOff: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isOff ? Tokens.ink3 : Tokens.ink)
+            Text(about)
+                .font(Tokens.small)
+                .foregroundStyle(isOff ? Tokens.ink3 : Tokens.ink2)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -446,7 +520,12 @@ struct PrivacyPane: View {
                 }
                 ForEach(sent) { entry in
                     let times = entry.times == 1 ? "once" : "\(entry.times) times"
-                    if entry.through == MeetingTools.logName {
+                    if entry.through == ConnectionLog.updateCheck {
+                        SettingsLine(
+                            title: "\(entry.through), \(entry.to)",
+                            about: entry.times == 1 ? "Once." : "\(entry.times) times."
+                        ) { when(entry.last) }
+                    } else if entry.through == MeetingTools.logName {
                         SettingsLine(
                             title: "Meetings read by \(entry.to)",
                             about: "Over MCP, \(times). Counted since this list was added."
@@ -458,7 +537,7 @@ struct PrivacyPane: View {
                         ) { when(entry.last) }
                     }
                 }
-                if sent.isEmpty {
+                if !sent.contains(where: { $0.through != ConnectionLog.updateCheck }) {
                     SettingsLine(
                         title: "No text has been sent to an agent",
                         about: "Counted since this list was added."

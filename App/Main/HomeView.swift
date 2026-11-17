@@ -6,6 +6,7 @@ import SwiftUI
 struct HomeView: View {
     @Environment(Library.self) private var library
     @Environment(Agenda.self) private var agenda
+    @Environment(Updates.self) private var updates
 
     /// The side padding of the sheet. The now line reaches past it to both edges.
     private static let side = Tokens.pageSide
@@ -58,6 +59,43 @@ struct HomeView: View {
                 .buttonStyle(LineButtonStyle())
                 Button("Not now") { agenda.show(false) }
                     .buttonStyle(QuietButtonStyle())
+            }
+        }
+        if let version = updates.updatedTo {
+            HStack(spacing: 4) {
+                Text("Updated to \(version).").foregroundStyle(Tokens.ink2)
+                Button("What is new") { updates.openWhatIsNew() }
+                    .buttonStyle(.plain)
+                    .fontWeight(.semibold)
+                    .underline()
+                    .foregroundStyle(Tokens.ink)
+                    .modifier(KeyboardRing(radius: 4))
+            }
+            .font(.system(size: 13))
+            .padding(.leading, HomeRow.gutter)
+            .padding(.top, 14)
+        }
+        if let ready = updates.ready {
+            HomeNote(
+                title: "dotHear \(ready) is ready",
+                text:
+                    "You have \(updates.version). The update installs when you choose, and your meetings are not touched."
+            ) {
+                Button("What is new") { updates.openWhatIsNew() }
+                    .buttonStyle(LineButtonStyle())
+                Button("Install and reopen") { updates.install() }
+                    .buttonStyle(InkButtonStyle(big: false))
+            }
+        } else if updates.asks {
+            HomeNote(
+                title: "Check for updates automatically?",
+                text:
+                    "Once a day dotHear would ask dothear.com for the newest version number. Nothing about you or your meetings is sent. You can change this in Settings, under General."
+            ) {
+                Button("Not now") { updates.choose(false) }
+                    .buttonStyle(LineButtonStyle())
+                Button("Check automatically") { updates.choose(true) }
+                    .buttonStyle(InkButtonStyle(big: false))
             }
         }
         if library.meetings.isEmpty {

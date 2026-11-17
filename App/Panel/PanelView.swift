@@ -6,6 +6,7 @@ struct PanelView: View {
     @Environment(MeetingSession.self) private var session
     @Environment(Library.self) private var library
     @Environment(DictationSession.self) private var dictation
+    @Environment(Updates.self) private var updates
     @Environment(\.openWindow) private var openWindow
     @AppStorage(FirstRunModel.doneKey) private var isSetUp = false
 
@@ -108,6 +109,25 @@ struct PanelView: View {
                 Button("Start") { session.start() }
                     .buttonStyle(LineButtonStyle())
                     .accessibilityLabel("Start meeting")
+            }
+            .padding(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 8))
+            .background(Tokens.accentSoft, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Tokens.line, lineWidth: 1))
+        }
+
+        if let ready = updates.ready {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.to.line")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Tokens.ink)
+                    .accessibilityHidden(true)
+                Text("dotHear \(ready) is ready")
+                    .font(Tokens.small)
+                    .foregroundStyle(Tokens.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Install") { updates.install() }
+                    .buttonStyle(LineButtonStyle())
+                    .accessibilityLabel("Install and reopen")
             }
             .padding(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 8))
             .background(Tokens.accentSoft, in: RoundedRectangle(cornerRadius: 8))
