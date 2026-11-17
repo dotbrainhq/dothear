@@ -23,7 +23,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .speech: "waveform"
-        case .words: "textformat.abc"
+        case .words: "character.book.closed"
         case .summaries: "text.alignleft"
         case .privacy: "lock"
         }
