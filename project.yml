@@ -30,6 +30,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: dotHear
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Dotbrain LLC"
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "dotHear listens to your microphone so it can write down what you say. The audio stays on this Mac."
         # Holds the system audio usage text, which has no build setting of its own.
         INFOPLIST_FILE: App/Info.plist

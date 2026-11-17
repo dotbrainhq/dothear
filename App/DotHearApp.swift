@@ -40,6 +40,7 @@ struct DotHearApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
         .commands {
+            CommandGroup(replacing: .appInfo) { AboutCommand() }
             CommandGroup(replacing: .newItem) {
                 MeetingCommands(library: library, session: session)
             }
@@ -60,6 +61,12 @@ struct DotHearApp: App {
             }
         }
         .menuBarExtraStyle(.window)
+
+        Window("About dotHear", id: "about") {
+            AboutView()
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
 
         Settings {
             SettingsView()
@@ -172,6 +179,7 @@ private struct MeetingCommands: View {
                 }
                 let shown = UserDefaults.standard.string(forKey: "show") ?? ""
                 if shown.contains("panel") { openWindow(id: "panel-check") }
+                if shown.contains("about") { openWindow(id: "about") }
                 if shown.contains("settings") { openSettings() }
                 // `-show meeting` opens the newest meeting instead of the home page, and
                 // `-show meetings` the list of every meeting.
