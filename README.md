@@ -105,7 +105,6 @@ You need an Apple Silicon Mac on macOS 14.4 or later, Xcode and XcodeGen.
 | `App/` | The SwiftUI menu bar app. |
 | `Packages/DotHearCore/` | Sound capture, speech and everything else with no interface. The tests live here. |
 | `CLI/` | The `dothear` command and its MCP server. |
-| `docs/` | The build plan. |
 | `project.yml` | The XcodeGen file that creates the Xcode project. |
 
 ## License
