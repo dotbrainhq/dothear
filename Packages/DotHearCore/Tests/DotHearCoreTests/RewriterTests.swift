@@ -1,0 +1,90 @@
+import Foundation
+import Testing
+
+@testable import DotHearCore
+
+/// Remembers how it was started and answers with a fixed outcome.
+private final class FakeProcess: ProcessRunning, @unchecked Sendable {
+    let outcome: ProcessOutcome
+    private(set) var arguments: [String] = []
+    private(set) var input: String?
+    private(set) var folder: URL?
+
+    init(_ outcome: ProcessOutcome) { self.outcome = outcome }
+
+    func run(
+        executable: String, arguments: [String], input: String?, environment: [String: String],
+        folder: URL?, timeout: TimeInterval
+    ) async -> ProcessOutcome {
+        self.arguments = arguments
+        self.input = input
+        self.folder = folder
+        return outcome
+    }
+}
+
+struct RewriterTests {
+    private let skill = Skill(id: "s.md", name: "Chat", instructions: "No sign-off.")
+
+    private func rewriter(_ kind: AgentCLI.Kind, _ process: FakeProcess) -> Rewriter {
+        Rewriter(cli: AgentCLI(kind: kind, path: "/bin/agent"), process: process)
+    }
+
+    @Test func claudeGetsTheSkillAsItsRulesAndNoTools() async throws {
+        let process = FakeProcess(ProcessOutcome(exitCode: 0, output: "Thanks for waiting.\n"))
+        let text = try await rewriter(.claude, process).rewrite("um thanks for waiting", with: skill)
+        #expect(text == "Thanks for waiting.")
+        #expect(process.input == "um thanks for waiting")
+        #expect(process.arguments.contains { $0.contains("No sign-off.") })
+        let tools = try #require(process.arguments.firstIndex(of: "--tools"))
+        #expect(process.arguments[tools + 1] == "")
+        #expect(process.folder?.lastPathComponent == "dotHear-engine")
+    }
+
+    @Test func codexGetsRulesAndSpeechTogether() async throws {
+        let process = FakeProcess(ProcessOutcome(exitCode: 0, output: "Done."))
+        _ = try await rewriter(.codex, process).rewrite("hello there", with: skill)
+        #expect(process.input?.contains("No sign-off.") == true)
+        #expect(process.input?.hasSuffix("Speech:\nhello there") == true)
+        #expect(process.arguments.contains("read-only"))
+    }
+
+    @Test func aFailedOrSilentAgentThrows() async {
+        for outcome in [
+            ProcessOutcome(exitCode: 1, output: "Thanks."),
+            ProcessOutcome(exitCode: 0, output: "  \n"),
+            ProcessOutcome(exitCode: 0, output: "Thanks.", timedOut: true),
+        ] {
+            await #expect(throws: Rewriter.Failed.self) {
+                try await rewriter(.claude, FakeProcess(outcome)).rewrite("x", with: skill)
+            }
+        }
+    }
+
+    @Test func stripsFencesAndQuotesAroundTheAnswer() {
+        #expect(Rewriter.clean("```\nHi there.\n```") == "Hi there.")
+        #expect(Rewriter.clean("```text\nHi there.\n```\n") == "Hi there.")
+        #expect(Rewriter.clean("\"Hi there.\"") == "Hi there.")
+        #expect(Rewriter.clean("“Hi there.”") == "Hi there.")
+        #expect(Rewriter.clean("\"Hi\" and \"bye\"") == "\"Hi\" and \"bye\"")
+        #expect(Rewriter.clean("  Hi there. \n") == "Hi there.")
+    }
+}
+
+struct AgentLocatorTests {
+    @Test func findsAToolInTheUsualFolders() async {
+        let locator = AgentLocator(
+            folders: ["/a", "/b"], isExecutable: { $0 == "/b/codex" },
+            process: FakeProcess(ProcessOutcome(exitCode: 1, output: "")))
+        #expect(await locator.find(.codex) == AgentCLI(kind: .codex, path: "/b/codex"))
+        #expect(await locator.find(.claude) == nil)
+    }
+
+    @Test func asksTheLoginShellWhenTheFoldersDoNotHaveIt() async {
+        let locator = AgentLocator(
+            folders: [], isExecutable: { $0 == "/n/bin/codex" },
+            process: FakeProcess(ProcessOutcome(exitCode: 0, output: "banner\n/n/bin/codex\n")))
+        #expect(await locator.find(.codex)?.path == "/n/bin/codex")
+        #expect(await locator.findAll().map(\.kind) == [.codex])
+    }
+}
