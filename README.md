@@ -4,7 +4,7 @@
 
 Your meetings, written down on your Mac. Free, open-source meeting transcription and dictation that keeps your voice to yourself.
 
-What gets said in a meeting was meant for the people in it. dotHear treats it that way. It sits in your menu bar, writes a live transcript while you talk, types what you say into any app, and saves each meeting as a plain Markdown file your AI agent can read. The speech model runs on your Mac, so the recording never goes up to a server. There's no account to sign in to, and no bot shows up in the call as an extra guest.
+What gets said in a meeting was meant for the people in it. dotHear treats it that way. It writes a live transcript while you talk, types what you say into any app, and saves each meeting as a plain Markdown file your AI agent can read. The speech model runs on your Mac, so the recording never goes up to a server. There's no account to sign in to, and no bot shows up in the call as an extra guest.
 
 [Download dotHear](https://dothear.com) for Apple Silicon Macs on macOS 14.4 or later.
 
@@ -102,7 +102,7 @@ You need an Apple Silicon Mac on macOS 14.4 or later, Xcode and XcodeGen.
 
 | Path | What it is |
 |---|---|
-| `App/` | The SwiftUI menu bar app. |
+| `App/` | The Mac app, written in SwiftUI. |
 | `Packages/DotHearCore/` | Sound capture, speech and everything else with no interface. The tests live here. |
 | `CLI/` | The `dothear` command and its MCP server. |
 | `project.yml` | The XcodeGen file that creates the Xcode project. |
