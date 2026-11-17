@@ -1,0 +1,57 @@
+name: dotHear
+options:
+  bundleIdPrefix: com.dothear
+  deploymentTarget:
+    macOS: "14.4"
+  createIntermediateGroups: true
+packages:
+  DotHearCore:
+    path: Packages/DotHearCore
+targets:
+  dotHear:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    dependencies:
+      - package: DotHearCore
+        product: DotHearCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dothear.app
+        PRODUCT_NAME: dotHear
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: dotHear
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        # Menu bar app: no Dock icon, no main window.
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "dotHear listens to your microphone so it can write down what you say. The audio stays on this Mac."
+        # Holds the system audio usage text, which has no build setting of its own.
+        INFOPLIST_FILE: App/Info.plist
+        ENABLE_HARDENED_RUNTIME: YES
+        # The hardened runtime blocks the microphone without this.
+        CODE_SIGN_ENTITLEMENTS: App/dotHear.entitlements
+        SWIFT_VERSION: "6.0"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+      configs:
+        # A stable identity keeps the microphone and system audio permissions across rebuilds;
+        # ad hoc signing gets a new identity, and new prompts, every build.
+        Debug:
+          CODE_SIGN_IDENTITY: "Apple Development"
+          DEVELOPMENT_TEAM: 34N4NNA3QN
+schemes:
+  dotHear:
+    build:
+      targets:
+        dotHear: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - package: DotHearCore/DotHearCoreTests
