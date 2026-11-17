@@ -57,7 +57,8 @@ Nothing leaves the Mac unless the person turns that on themselves. The app has n
 
 ## Evidence on Hand
 
-- No logo, icon, screenshots, users or testimonials exist yet. Future work must not invent them.
+- The logo, app icon and menu bar images are settled and live in `brand/` (sheet: `brand/index.html`). Use those files; do not redraw them.
+- No screenshots, users or testimonials exist yet. Future work must not invent them.
 - Transcript and meeting content in mockups is synthetic and must stay clearly fictional.
 - No performance numbers have been measured yet.
 
