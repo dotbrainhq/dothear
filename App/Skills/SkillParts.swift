@@ -4,8 +4,14 @@ import SwiftUI
 /// Meetings or Skills: the two things the one main window shows.
 struct SectionSwitch: View {
     @Environment(Skills.self) private var skills
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Where the raised side sits. Meetings and Skills each draw their own switch, so a
+    /// new one starts where the last one stood and slides to its side.
+    @State private var onSkills: Bool?
+    private static var lastDrawn: Bool?
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 6)
         HStack(spacing: 2) {
             side("Meetings", isOn: !skills.isShown) { skills.isShown = false }
             side("Skills", isOn: skills.isShown) {
@@ -13,8 +19,26 @@ struct SectionSwitch: View {
                 skills.isShown = true
             }
         }
+        .background {
+            GeometryReader { box in
+                shape.fill(Tokens.raised)
+                    .overlay(shape.strokeBorder(Tokens.line, lineWidth: 1))
+                    .frame(width: (box.size.width - 2) / 2)
+                    .offset(x: (onSkills ?? skills.isShown) ? (box.size.width + 2) / 2 : 0)
+            }
+        }
         .padding(2)
         .background(Tokens.lineSoft, in: RoundedRectangle(cornerRadius: 8))
+        .onAppear {
+            let now = skills.isShown
+            if let last = Self.lastDrawn, last != now, !reduceMotion {
+                onSkills = last
+                withAnimation(.snappy(duration: 0.24, extraBounce: 0)) { onSkills = now }
+            } else {
+                onSkills = now
+            }
+            Self.lastDrawn = now
+        }
     }
 
     private func side(_ words: String, isOn: Bool, show: @escaping () -> Void) -> some View {
@@ -25,8 +49,6 @@ struct SectionSwitch: View {
                 .foregroundStyle(isOn ? Tokens.ink : Tokens.ink2)
                 .frame(maxWidth: .infinity)
                 .frame(height: 24)
-                .background(isOn ? Tokens.raised : .clear, in: shape)
-                .overlay(shape.strokeBorder(isOn ? Tokens.line : .clear, lineWidth: 1))
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -61,8 +83,8 @@ struct SectionBar<Extra: View>: View {
 struct WindowBar: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .padding(EdgeInsets(top: 0, leading: 84, bottom: 0, trailing: 16))
-            .frame(height: 50)
+            .padding(EdgeInsets(top: 0, leading: 92, bottom: 0, trailing: 16))
+            .frame(height: 52)
             .background(Tokens.shell)
     }
 }

@@ -19,6 +19,7 @@ struct MainView: View {
         }
         // dotHear's buttons draw their own ink ring (`KeyboardRing`), not the accent one.
         .focusEffectDisabled()
+        .background(WindowButtons())
         .onChange(of: isSetUp) { _, done in
             if !done { firstRun = FirstRunModel() }
         }
