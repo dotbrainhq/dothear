@@ -22,6 +22,8 @@ struct Sign: View {
             }
         }
         .font(Tokens.label)
+        .lineLimit(1)
+        .fixedSize()
         .foregroundStyle(isOn ? Tokens.lampText : Tokens.ink2)
         .padding(.horizontal, 10)
         .frame(height: 26)

@@ -1,9 +1,17 @@
 import SwiftUI
 
 /// The borderless button from the mockups: plain text that gains a soft ground under the pointer.
-struct QuietButtonStyle: ButtonStyle {
+struct QuietButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        QuietButton(configuration: configuration)
+        Button(configuration)
+            .buttonStyle(Face())
+            .modifier(KeyboardRing(radius: Tokens.controlRadius))
+    }
+
+    private struct Face: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            QuietButton(configuration: configuration)
+        }
     }
 
     private struct QuietButton: View {
@@ -13,6 +21,8 @@ struct QuietButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(Tokens.body)
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(hovering ? Tokens.ink : Tokens.ink2)
                 .padding(.horizontal, 11)
                 .frame(height: Tokens.controlHeight)

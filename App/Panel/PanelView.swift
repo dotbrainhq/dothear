@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The menu bar panel. Only the frame for now: the sign on top, where the words go at the bottom.
+/// The panel under the menu bar item. Only the frame for now: the sign on top, where the words go at the bottom.
 struct PanelView: View {
     @Environment(\.openWindow) private var openWindow
 
@@ -27,13 +27,11 @@ struct PanelView: View {
                 }
                 .accessibilityElement(children: .combine)
                 Spacer()
-                #if DEBUG
-                    Button("Listening check") {
-                        openWindow(id: "listening-check")
-                        NSApplication.shared.activate()
-                    }
-                    .buttonStyle(QuietButtonStyle())
-                #endif
+                Button("Open library") {
+                    openWindow(id: "main")
+                    NSApplication.shared.activate()
+                }
+                .buttonStyle(QuietButtonStyle())
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .buttonStyle(QuietButtonStyle())
                     .keyboardShortcut("q")
