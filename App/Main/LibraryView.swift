@@ -61,10 +61,10 @@ struct LibraryView: View {
     // MARK: The bar
 
     /// The strip beside the window's three buttons: where you are, and the way back.
-    private var bar: some View {
+    @ViewBuilder private var bar: some View {
         @Bindable var library = library
-        return HStack(spacing: 12) {
-            if showsLive || library.reading != nil {
+        if showsLive || library.reading != nil {
+            HStack(spacing: 12) {
                 Button {
                     library.showsLive = false
                     library.isReading = false
@@ -75,24 +75,14 @@ struct LibraryView: View {
                 .keyboardShortcut("[", modifiers: .command)
                 .help("Back to all meetings (⌘[)")
                 Spacer(minLength: 0)
-            } else {
-                SectionSwitch().frame(width: 196)
-                Spacer(minLength: 0)
+            }
+            .modifier(WindowBar())
+        } else {
+            SectionBar {
                 SearchField(prompt: "Search all meetings", text: $library.query)
                     .frame(width: 250)
-                SettingsLink {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 12, weight: .medium))
-                        .accessibilityLabel("Settings")
-                }
-                .buttonStyle(QuietButtonStyle(square: true))
-                .help("Settings (⌘,)")
             }
         }
-        // The left side clears the window's three buttons.
-        .padding(EdgeInsets(top: 0, leading: 84, bottom: 0, trailing: 16))
-        .frame(height: 50)
-        .background(Tokens.shell)
     }
 
     /// The window shows the meeting being heard, or what became of it when nothing was

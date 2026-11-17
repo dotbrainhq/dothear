@@ -7,6 +7,16 @@ struct SkillsView: View {
     @Environment(Skills.self) private var skills
 
     var body: some View {
+        VStack(spacing: 0) {
+            SectionBar {}
+            Divider().overlay(Tokens.line)
+            columns
+        }
+        .ignoresSafeArea()
+        .frame(minWidth: 900, idealWidth: 1040, minHeight: 528, idealHeight: 648)
+    }
+
+    private var columns: some View {
         HStack(spacing: 0) {
             sidebar
                 .frame(width: 236)
@@ -29,13 +39,10 @@ struct SkillsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Tokens.ground)
         }
-        .ignoresSafeArea()
-        .frame(minWidth: 900, idealWidth: 1040, minHeight: 528, idealHeight: 648)
     }
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionSwitch()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     group("Comes with dotHear", Skill.builtIn)
@@ -63,7 +70,7 @@ struct SkillsView: View {
             }
             WhereWordsGo().padding(.horizontal, 8).padding(.bottom, 2)
         }
-        .padding(EdgeInsets(top: 46, leading: 10, bottom: 12, trailing: 10))
+        .padding(EdgeInsets(top: 14, leading: 10, bottom: 12, trailing: 10))
     }
 
     @ViewBuilder private func group(_ title: String, _ list: [Skill]) -> some View {

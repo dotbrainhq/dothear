@@ -35,6 +35,38 @@ struct SectionSwitch: View {
     }
 }
 
+/// The strip beside the window's three buttons on Meetings and on Skills, so the switch
+/// and Settings stay where they are when the page under them changes.
+struct SectionBar<Extra: View>: View {
+    @ViewBuilder var extra: Extra
+
+    var body: some View {
+        HStack(spacing: 12) {
+            SectionSwitch().frame(width: 196)
+            Spacer(minLength: 0)
+            extra
+            SettingsLink {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 12, weight: .medium))
+                    .accessibilityLabel("Settings")
+            }
+            .buttonStyle(QuietButtonStyle(square: true))
+            .help("Settings (⌘,)")
+        }
+        .modifier(WindowBar())
+    }
+}
+
+/// The bar's place: it clears the window's three buttons on the left.
+struct WindowBar: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(EdgeInsets(top: 0, leading: 84, bottom: 0, trailing: 16))
+            .frame(height: 50)
+            .background(Tokens.shell)
+    }
+}
+
 /// "On this Mac only", until the person chose an agent as the writer. From then on it
 /// says what goes to that agent's company.
 struct WhereWordsGo: View {
