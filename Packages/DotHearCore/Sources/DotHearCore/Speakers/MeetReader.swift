@@ -14,14 +14,6 @@ public final class MeetReader: Sendable {
         public init() {}
     }
 
-    /// One look at the page.
-    public struct Look: Sendable, Equatable {
-        /// Everyone on the page who is marked as speaking, by the name on their tile.
-        public var speaking: [String]
-        /// How many participant tiles the page showed.
-        public var tiles: Int
-    }
-
     private let marks: Marks
     private let browsers: [String]
 
@@ -36,29 +28,8 @@ public final class MeetReader: Sendable {
     /// Whether dotHear may read other apps' screens. Without it every look comes back nil.
     public static var isAllowed: Bool { AXIsProcessTrusted() }
 
-    /// Looks at the page every `pause` seconds and records what it saw, until cancelled.
-    ///
-    /// Kept light on purpose: the call's page is found once and read again from there, and
-    /// while no call is on screen it looks only every few seconds.
-    /// - Parameter note: Told about every look and how long it took, for checking the
-    ///   reader against a real call.
-    public func follow(
-        into sightings: SpeakerSightings, every pause: Duration = .milliseconds(400),
-        whileNoCall wait: Duration = .seconds(4),
-        note: (@Sendable (Look?, Duration) -> Void)? = nil
-    ) async {
-        var page: AXUIElement?
-        var asked: Set<pid_t> = []
-        while !Task.isCancelled {
-            let began = ContinuousClock.now
-            let look = look(reusing: &page, asked: &asked)
-            note?(look, ContinuousClock.now - began)
-            if let look {
-                sightings.saw(look.speaking.count == 1 ? look.speaking[0] : nil)
-            }
-            try? await Task.sleep(for: look == nil ? wait : pause)
-        }
-        // Chrome keeps building the tree it was asked for, which costs it time. Hand that back.
+    /// Chrome keeps building the tree it was asked for, which costs it time. Hands that back.
+    func letGo(of asked: Set<pid_t>) {
         for pid in asked {
             AXUIElementSetAttributeValue(
                 AXUIElementCreateApplication(pid), "AXManualAccessibility" as CFString, kCFBooleanFalse)
@@ -66,7 +37,7 @@ public final class MeetReader: Sendable {
     }
 
     /// Nil when there is no Meet call open in Chrome, or no permission.
-    public func look() -> Look? {
+    public func look() -> SpeakerLook? {
         var page: AXUIElement?
         var asked: Set<pid_t> = []
         return look(reusing: &page, asked: &asked)
@@ -76,7 +47,7 @@ public final class MeetReader: Sendable {
     ///   - page: The call's page from the last look. Read again when it is still a call,
     ///     so Chrome's windows are searched only when it is not.
     ///   - asked: The Chrome processes asked to describe their pages.
-    private func look(reusing page: inout AXUIElement?, asked: inout Set<pid_t>) -> Look? {
+    func look(reusing page: inout AXUIElement?, asked: inout Set<pid_t>) -> SpeakerLook? {
         guard Self.isAllowed else { return nil }
         if let known = page, isMeet(known), let look = call(on: known) { return look }
         page = nil
@@ -102,8 +73,8 @@ public final class MeetReader: Sendable {
     }
 
     /// Nil for a Meet page with nobody else on it: the page before a call, or after one.
-    private func call(on page: AXUIElement) -> Look? {
-        var look = Look(speaking: [], tiles: 0)
+    private func call(on page: AXUIElement) -> SpeakerLook? {
+        var look = SpeakerLook(app: "Meet", speaking: [], tiles: 0)
         var budget = 4000
         read(page, depth: 0, into: &look, budget: &budget)
         return look.tiles > 0 ? look : nil
@@ -111,7 +82,7 @@ public final class MeetReader: Sendable {
 
     // MARK: The page
 
-    private func read(_ element: AXUIElement, depth: Int, into look: inout Look, budget: inout Int) {
+    private func read(_ element: AXUIElement, depth: Int, into look: inout SpeakerLook, budget: inout Int) {
         guard depth < 60, budget > 0 else { return }
         budget -= 1
         let classes = self.classes(of: element)

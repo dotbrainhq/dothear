@@ -186,9 +186,9 @@ final class MeetingSession {
             let log = SpeakerNaming.log
             return Task.detached(priority: .utility) {
                 log?.started()
-                var note: (@Sendable (MeetReader.Look?, Duration) -> Void)?
+                var note: (@Sendable (SpeakerLook?, Duration) -> Void)?
                 if let log { note = { look, took in log.saw(look, took: took) } }
-                await MeetReader().follow(into: names, note: note)
+                await SpeakerWatch().follow(into: names, note: note)
                 log?.ended()
             }
         }

@@ -9,7 +9,7 @@ enum SpeakerNaming {
     static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
 
     /// Reading another app's screen needs the same Accessibility permission dictation uses.
-    static var isAllowed: Bool { MeetReader.isAllowed }
+    static var isAllowed: Bool { SpeakerWatch.isAllowed }
 
     static func askForAccess() { Paster.askToPaste() }
 
@@ -55,9 +55,9 @@ enum SpeakerNaming {
             write("meeting started, open: \(open.joined(separator: ", "))")
         }
 
-        func saw(_ look: MeetReader.Look?, took: Duration) {
+        func saw(_ look: SpeakerLook?, took: Duration) {
             let words =
-                look.map { "\($0.tiles) tiles, speaking: \($0.speaking.joined(separator: " + "))" }
+                look.map { "\($0.app), \($0.tiles) tiles, speaking: \($0.speaking.joined(separator: " + "))" }
                 ?? "no call found"
             let isNew = seen.withLock { seen in
                 seen.looks += 1
