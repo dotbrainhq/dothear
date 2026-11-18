@@ -42,13 +42,48 @@ struct AppearanceGroup: View {
 
     var body: some View {
         SettingsGroup(title: "Appearance", about: "System follows your Mac.") {
-            Picker("Appearance", selection: $picked) {
-                ForEach(Appearance.allCases) { Text($0.name).tag($0) }
+            // Drawn here, not a segmented `Picker`: that one fills the chosen part with
+            // the Mac's accent color, whatever tint it is given.
+            let picked = picked
+            let track = RoundedRectangle(cornerRadius: Tokens.controlRadius)
+            HStack(spacing: 2) {
+                ForEach(Appearance.allCases) { choice in
+                    Button(choice.name) { self.picked = choice }
+                        .buttonStyle(PartStyle(isOn: choice == picked))
+                        .accessibilityAddTraits(choice == picked ? .isSelected : [])
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .padding(2)
+            .background(Tokens.raised, in: track)
+            .overlay(track.strokeBorder(Tokens.line, lineWidth: 1))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Appearance")
             .onChange(of: picked) { picked.apply() }
+        }
+    }
+}
+
+/// One part of the appearance control. The chosen one is filled with ink.
+private struct PartStyle: PrimitiveButtonStyle {
+    let isOn: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration)
+            .buttonStyle(Face(isOn: isOn))
+            .modifier(KeyboardRing(radius: Tokens.controlRadius - 2))
+    }
+
+    private struct Face: ButtonStyle {
+        let isOn: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            let shape = RoundedRectangle(cornerRadius: Tokens.controlRadius - 2)
+            configuration.label
+                .font(Tokens.body)
+                .foregroundStyle(isOn ? Tokens.accentInk : Tokens.ink)
+                .frame(width: 68, height: Tokens.controlHeight - 4)
+                .background(isOn ? Tokens.ink : configuration.isPressed ? Tokens.shell : .clear, in: shape)
+                .contentShape(shape)
         }
     }
 }
