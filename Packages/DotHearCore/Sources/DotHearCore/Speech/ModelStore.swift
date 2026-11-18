@@ -18,11 +18,12 @@ public struct ModelStore: Sendable {
         public let transcriber: ParakeetTranscriber
         let manager: AsrManager
         let voiceDetector: VadManager
+        var checksWordList = true
 
         /// A transcriber that also checks each sentence for the person's own words. Falls back
         /// to the plain one when the list is empty or the word model is not on this Mac.
         public func transcriber(knowing words: [String]) async -> ParakeetTranscriber {
-            guard !words.isEmpty, ModelStore().isWordModelDownloaded,
+            guard checksWordList, !words.isEmpty, ModelStore().isWordModelDownloaded,
                 let models = try? await CtcModels.downloadAndLoad(variant: ModelStore.wordModel),
                 let session = try? await VocabularyBoostingSession(
                     vocabulary: CustomVocabularyContext(
@@ -112,7 +113,7 @@ public struct ModelStore: Sendable {
         return Loaded(
             transcriber: await ParakeetTranscriber(manager: manager),
             manager: manager,
-            voiceDetector: try await VadManager())
+            voiceDetector: try await VadManager(), checksWordList: model.checksWordList)
     }
 
     /// Removes the model from disk.

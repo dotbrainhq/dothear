@@ -231,7 +231,7 @@ struct SpeechPane: View {
         SettingsGroup(
             title: "The model that turns speech into text",
             about:
-                "Both run on this Mac only and understand the same 25 European languages. Speech never leaves this Mac with either."
+                "All run on this Mac only. Speech never leaves this Mac with any of them."
         ) {
             ForEach(SpeechModel.allCases) { model in
                 let store = ModelStore(model: model)
