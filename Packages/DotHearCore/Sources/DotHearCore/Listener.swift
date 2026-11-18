@@ -8,14 +8,18 @@ public struct Listener: Sendable {
     private let transcriber: any Transcriber
     private let makeVoiceDetector: @Sendable () -> any VoiceDetector
     private let cutterSettings: UtteranceCutter.Settings
+    private let names: (any SpeakerNames)?
 
+    /// - Parameter names: Who the meeting app showed as speaking, to name the "Them" lines.
     public init(
         transcriber: any Transcriber,
         cutterSettings: UtteranceCutter.Settings = .init(),
+        names: (any SpeakerNames)? = nil,
         makeVoiceDetector: @escaping @Sendable () -> any VoiceDetector
     ) {
         self.transcriber = transcriber
         self.cutterSettings = cutterSettings
+        self.names = names
         self.makeVoiceDetector = makeVoiceDetector
     }
 
@@ -50,11 +54,15 @@ public struct Listener: Sendable {
 
         func send(_ utterance: UtteranceCutter.Utterance) async {
             defer { if utterance.isFinal { lineID = UUID() } }
+            // The utterance was cut just now, so its sound ran from this long ago until now.
+            let heard = Date()
+            let length = Double(utterance.samples.count) / Double(SpeechAudio.sampleRate)
+            let name = speaker == .them ? names?.name(from: heard.addingTimeInterval(-length), to: heard) : nil
             guard let text = try? await transcriber.transcribe(utterance.samples), !text.isEmpty
             else { return }
             sink.yield(
                 TranscriptLine(
-                    id: lineID, speaker: speaker, text: text,
+                    id: lineID, speaker: speaker, name: name, text: text,
                     start: Double(utterance.startSample) / Double(SpeechAudio.sampleRate),
                     isFinal: utterance.isFinal))
         }

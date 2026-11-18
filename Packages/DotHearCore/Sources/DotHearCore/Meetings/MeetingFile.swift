@@ -117,15 +117,27 @@ public enum MeetingFile {
     // MARK: Rows
 
     private static func row(_ line: TranscriptLine) -> String {
-        "[\(line.timestamp)] **\(line.speaker.rawValue):** \(oneLine(line.text))"
+        "[\(line.timestamp)] **\(label(line)):** \(oneLine(line.text))"
     }
 
+    /// A name goes into the file between `**` and `:**`, so it cannot hold either.
+    private static func label(_ line: TranscriptLine) -> String {
+        guard let name = line.name else { return line.speaker.rawValue }
+        let clean = oneLine(name).replacing("*", with: "").replacing(":", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        return clean.isEmpty || Speaker(rawValue: clean) != nil ? line.speaker.rawValue : clean
+    }
+
+    /// Any label that is not Me or Them is the name of someone on the other side.
     private static func line(from row: String) -> TranscriptLine? {
-        guard let match = row.wholeMatch(of: /\[([0-9:]+)\] \*\*(Me|Them):\*\* (.*)/),
-            let start = seconds(String(match.1)),
-            let speaker = Speaker(rawValue: String(match.2))
+        guard let match = row.wholeMatch(of: /\[([0-9:]+)\] \*\*([^*:]+):\*\* (.*)/),
+            let start = seconds(String(match.1))
         else { return nil }
-        return TranscriptLine(speaker: speaker, text: String(match.3), start: start, isFinal: true)
+        let label = String(match.2)
+        let speaker = Speaker(rawValue: label)
+        return TranscriptLine(
+            speaker: speaker ?? .them, name: speaker == nil ? label : nil, text: String(match.3),
+            start: start, isFinal: true)
     }
 
     /// `- [ ] **Me:** Finish the pickup slots`, a task list any Markdown editor can tick.

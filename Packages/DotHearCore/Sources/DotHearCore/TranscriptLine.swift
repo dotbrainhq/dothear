@@ -10,6 +10,8 @@ public enum Speaker: String, Sendable, Codable, CaseIterable {
 public struct TranscriptLine: Sendable, Codable, Equatable, Identifiable {
     public let id: UUID
     public var speaker: Speaker
+    /// The person's name when the meeting app showed who was speaking. Nil means not known.
+    public var name: String?
     public var text: String
     /// Seconds from the start of the meeting to the first word of the line.
     public var start: TimeInterval
@@ -17,14 +19,19 @@ public struct TranscriptLine: Sendable, Codable, Equatable, Identifiable {
     public var isFinal: Bool
 
     public init(
-        id: UUID = UUID(), speaker: Speaker, text: String, start: TimeInterval, isFinal: Bool
+        id: UUID = UUID(), speaker: Speaker, name: String? = nil, text: String,
+        start: TimeInterval, isFinal: Bool
     ) {
         self.id = id
         self.speaker = speaker
+        self.name = name
         self.text = text
         self.start = start
         self.isFinal = isFinal
     }
+
+    /// Who to show for this line: the person's name when known, else Me or Them.
+    public var label: String { name ?? speaker.rawValue }
 
     /// The start time as shown in a transcript: 4:07, or 1:02:09 past the hour.
     public var timestamp: String {

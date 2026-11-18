@@ -41,14 +41,26 @@ struct Kbd: View {
     }
 }
 
-/// "Me" or "Them", the way every transcript names the speaker.
+/// "Me" or "Them", the way every transcript names the speaker, or the person's name when
+/// the meeting app showed who was speaking.
 struct Who: View {
     let speaker: Speaker
+    var name: String?
+
+    init(speaker: Speaker) { self.speaker = speaker }
+
+    init(_ line: TranscriptLine) {
+        speaker = line.speaker
+        name = line.name
+    }
 
     var body: some View {
-        Text(speaker.rawValue)
+        Text(name ?? speaker.rawValue)
             .font(Tokens.label)
             .foregroundStyle(speaker == .me ? Tokens.me : Tokens.ink)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .help(name ?? "")
     }
 }
 

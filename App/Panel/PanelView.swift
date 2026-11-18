@@ -148,7 +148,7 @@ struct PanelView: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(last) { line in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Who(speaker: line.speaker).frame(width: 38, alignment: .leading)
+                        Who(line).frame(width: line.name == nil ? 38 : 96, alignment: .leading)
                         Text(line.text)
                             .font(.system(size: 12.5))
                             .foregroundStyle(line.isFinal ? Tokens.ink : Tokens.ink3)

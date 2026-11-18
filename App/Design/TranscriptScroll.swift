@@ -17,6 +17,8 @@ struct TranscriptScroll<Header: View>: View {
 
     @State private var picked: TranscriptLine.ID?
     @FocusState private var isFocused: Bool
+    /// A transcript with names in it gives the left column room for them.
+    private var hasNames: Bool { lines.contains { $0.name != nil } }
     private let keyboard = KeyboardUse.shared
 
     var body: some View {
@@ -26,7 +28,7 @@ struct TranscriptScroll<Header: View>: View {
                     header
                     ForEach(lines) { line in
                         TranscriptRow(
-                            line: line, query: query, isPicked: picked == line.id,
+                            line: line, query: query, hasNames: hasNames, isPicked: picked == line.id,
                             isMarked: marked.contains(line.id),
                             pick: {
                                 picked = picked == line.id ? nil : line.id
@@ -98,6 +100,7 @@ struct TranscriptScroll<Header: View>: View {
 private struct TranscriptRow: View {
     let line: TranscriptLine
     let query: String
+    let hasNames: Bool
     let isPicked: Bool
     let isMarked: Bool
     let pick: () -> Void
@@ -108,14 +111,15 @@ private struct TranscriptRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Who(speaker: line.speaker)
+                Who(line)
                 Spacer(minLength: 8)
                 Text(line.isFinal ? line.timestamp : "Hearing")
                     .font(.system(size: 12, weight: line.isFinal ? .regular : .semibold))
                     .monospacedDigit()
                     .foregroundStyle(Tokens.ink2)
+                    .fixedSize()
             }
-            .frame(width: 96)
+            .frame(width: hasNames ? 172 : 96)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(words)

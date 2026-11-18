@@ -93,5 +93,5 @@ public struct Meeting: Sendable, Equatable {
 }
 
 extension TranscriptLine {
-    public var plainText: String { "[\(timestamp)] \(speaker.rawValue): \(text)" }
+    public var plainText: String { "[\(timestamp)] \(label): \(text)" }
 }
