@@ -30,7 +30,7 @@ struct DotHearApp: App {
         // unasked: a transcript goes out only when the person says so, on the meeting's page.
         session.onSaved = { url in
             guard skills.writer == .local, let writer = skills.rewriter else { return }
-            library.summarize(url, with: writer)
+            library.summarize(url, with: writer, template: skills.templates.every)
         }
     }
 
@@ -210,7 +210,11 @@ private struct MeetingCommands: View {
                         try? await Task.sleep(for: .milliseconds(250))
                     }
                     if let url = library.selection, let writer = skills.rewriter {
-                        library.summarize(url, with: writer)
+                        // `-template <file or id>` picks the template for this one summary.
+                        let picked = UserDefaults.standard.string(forKey: "template")
+                        library.summarize(
+                            url, with: writer,
+                            template: picked.map(skills.templates.template) ?? skills.templates.every)
                     }
                 }
                 library.rehearseSummaryTrouble()

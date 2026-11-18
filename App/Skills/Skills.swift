@@ -40,6 +40,8 @@ final class Skills {
     }
 
     let store: SkillStore
+    /// What a summary holds. Kept here because the one writer above writes those too.
+    let templates = Templates()
     private(set) var own: [Skill] = []
     /// The agent tools found on this Mac.
     private(set) var agents: [AgentCLI] = []
@@ -169,6 +171,7 @@ final class Skills {
     /// Reads the folder again: the files can be edited in any other app.
     func reload() {
         own = store.all()
+        templates.reload()
         localModel = LocalWriter.state
     }
 

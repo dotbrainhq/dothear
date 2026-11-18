@@ -14,6 +14,9 @@ struct MeetingPage: View {
     @State private var query = ""
     @State private var isSearching = false
     @State private var nextMatch = 0
+    /// The template picked on this page. Nil until the person picks: then it is the one
+    /// the summary was written with, or the one for every meeting.
+    @State private var pickedTemplate: String?
     @Environment(Questions.self) private var questions
     @FocusState private var isNaming: Bool
 
@@ -181,6 +184,18 @@ struct MeetingPage: View {
 
     private var isWriting: Bool { library.beingSummarized.contains(saved.url) }
 
+    private var template: SummaryTemplate {
+        let templates = skills.templates
+        if let pickedTemplate { return templates.template(pickedTemplate) }
+        return templates.template(named: meeting.summary?.template) ?? templates.every
+    }
+
+    private var templatePicker: some View {
+        TemplatePicker(
+            id: Binding(get: { template.id }, set: { pickedTemplate = $0 }),
+            templates: skills.templates)
+    }
+
     @ViewBuilder private var summary: some View {
         if isWriting {
             HStack(spacing: 10) {
@@ -205,12 +220,12 @@ struct MeetingPage: View {
                 icon: "text.alignleft", title: trouble.title, text: trouble.text, roomy: true
             ) {
                 if let writer = skills.rewriter {
-                    Button("Try again") { library.summarize(saved.url, with: writer) }
+                    Button("Try again") { library.summarize(saved.url, with: writer, template: template) }
                         .buttonStyle(InkButtonStyle(big: false))
                 }
                 if trouble.byAgent, skills.localModel == .ready {
                     Button("Write it with the local model") {
-                        library.summarize(saved.url, with: LocalWriter())
+                        library.summarize(saved.url, with: LocalWriter(), template: template)
                     }
                     .buttonStyle(LineButtonStyle())
                 }
@@ -224,12 +239,7 @@ struct MeetingPage: View {
     private func written(_ summary: MeetingSummary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             heading("Summary").padding(.bottom, 8)
-            Text(summary.text)
-                .font(.system(size: 14))
-                .lineSpacing(4)
-                .foregroundStyle(Tokens.ink)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            SummaryBlocks(blocks: summary.blocks)
                 .frame(maxWidth: 680, alignment: .leading)
 
             if !summary.actions.isEmpty {
@@ -244,25 +254,42 @@ struct MeetingPage: View {
                 .frame(maxWidth: 680, alignment: .leading)
             }
 
-            HStack(spacing: 10) {
-                if let company = summary.sentTo {
-                    Text("Written by \(summary.writer). The transcript was sent to \(company).")
-                        .font(Tokens.small)
-                        .foregroundStyle(Tokens.ink2)
-                } else {
-                    Stay(more: "Written by \(summary.writer.lowercasedFirst).")
+            // The note keeps its own row when the picker would squeeze it.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    madeBy(summary).fixedSize()
+                    Spacer(minLength: 0)
+                    writeAgain
                 }
-                Spacer(minLength: 0)
-                if let writer = skills.rewriter {
-                    Button("Write again") { library.summarize(saved.url, with: writer) }
-                        .buttonStyle(LineButtonStyle())
-                        .help(
-                            writer.sendsTo.map { "Sends this transcript to \($0)" }
-                                ?? "Written on this Mac")
+                VStack(alignment: .leading, spacing: 10) {
+                    madeBy(summary)
+                    HStack(spacing: 10) { writeAgain }
                 }
             }
-            .frame(maxWidth: 680)
+            .frame(maxWidth: 680, alignment: .leading)
             .padding(.top, 22)
+        }
+    }
+
+    @ViewBuilder private func madeBy(_ summary: MeetingSummary) -> some View {
+        let with = summary.template.map { ", with the \($0) template" } ?? ""
+        if let company = summary.sentTo {
+            Text("Written by \(summary.writer)\(with). The transcript was sent to \(company).")
+                .font(Tokens.small)
+                .foregroundStyle(Tokens.ink2)
+        } else {
+            Stay(more: "Written by \(summary.writer.lowercasedFirst)\(with).")
+        }
+    }
+
+    @ViewBuilder private var writeAgain: some View {
+        if let writer = skills.rewriter {
+            templatePicker
+            Button("Write again") {
+                library.summarize(saved.url, with: writer, template: template)
+            }
+            .buttonStyle(LineButtonStyle())
+            .help(writer.sendsTo.map { "Sends this transcript to \($0)" } ?? "Written on this Mac")
         }
     }
 
@@ -280,9 +307,14 @@ struct MeetingPage: View {
                     }
                         ?? "The local model can write a summary and the action items on this Mac. Nothing is sent anywhere."
                 )
-                Button("Write summary") { library.summarize(saved.url, with: writer) }
+                HStack(spacing: 14) {
+                    Button("Write summary") {
+                        library.summarize(saved.url, with: writer, template: template)
+                    }
                     .buttonStyle(InkButtonStyle(big: false))
-                    .padding(.top, 12)
+                    templatePicker
+                }
+                .padding(.top, 12)
             } else {
                 unwrittenNote(
                     skills.writerTrouble.map { "\($0)." }
@@ -501,6 +533,59 @@ private struct SideSwitch: View {
         .buttonStyle(.plain)
         .modifier(KeyboardRing(radius: Tokens.controlRadius))
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// A summary's parts as they are read: small headings, paragraphs and lists. A summary
+/// that is one paragraph looks as it always did.
+private struct SummaryBlocks: View {
+    let blocks: [SummaryText.Block]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                view(block).padding(.top, gap(above: index))
+            }
+        }
+        .textSelection(.enabled)
+    }
+
+    /// A heading stays close to what it names and away from the part before it.
+    private func gap(above index: Int) -> CGFloat {
+        guard index > 0 else { return 0 }
+        if case .heading = blocks[index] { return 18 }
+        if case .heading = blocks[index - 1] { return 5 }
+        return 10
+    }
+
+    @ViewBuilder private func view(_ block: SummaryText.Block) -> some View {
+        switch block {
+        case .heading(let title):
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Tokens.ink)
+                .accessibilityAddTraits(.isHeader)
+        case .paragraph(let words):
+            prose(words)
+        case .list(let items):
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("•").font(.system(size: 14)).foregroundStyle(Tokens.ink3)
+                            .accessibilityHidden(true)
+                        prose(item)
+                    }
+                }
+            }
+        }
+    }
+
+    private func prose(_ words: String) -> some View {
+        Text(words)
+            .font(.system(size: 14))
+            .lineSpacing(4)
+            .foregroundStyle(Tokens.ink)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

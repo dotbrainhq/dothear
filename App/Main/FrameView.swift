@@ -29,6 +29,7 @@ struct FrameView: View {
         case .live: LiveView()
         case .meeting(let saved): MeetingPage(saved: saved).id(saved.url)
         case .skills, .skill: SkillsView()
+        case .templates, .template: TemplatesView()
         case .meetings: MeetingsView()
         case .home: HomeView()
         }
@@ -38,7 +39,7 @@ struct FrameView: View {
 
     @ViewBuilder private var problems: some View {
         if session.showsProblem || library.trouble != nil || library.wordModel != .ready
-            || dictation.needsPasteAccess || skills.trouble != nil
+            || dictation.needsPasteAccess || skills.trouble != nil || skills.templates.trouble != nil
         {
             VStack(spacing: 8) {
                 ProblemBlocks(roomy: true)
@@ -79,6 +80,16 @@ struct FrameView: View {
                         Button("OK") { skills.trouble = nil }.buttonStyle(LineButtonStyle())
                     }
                 }
+                if let trouble = skills.templates.trouble {
+                    AlertBlock(
+                        icon: "folder", title: trouble,
+                        text:
+                            "Check that \(skills.templates.store.folder.shortPath) is there and can be written to.",
+                        roomy: true
+                    ) {
+                        Button("OK") { skills.templates.trouble = nil }.buttonStyle(LineButtonStyle())
+                    }
+                }
             }
             .padding(EdgeInsets(top: 16, leading: 16, bottom: 0, trailing: 16))
         }
@@ -97,6 +108,8 @@ struct Navigator {
         case meeting(MeetingStore.Saved)
         case skills
         case skill
+        case templates
+        case template
         case meetings
         case home
     }
@@ -108,6 +121,7 @@ struct Navigator {
         }
         if let saved = library.reading { return .meeting(saved) }
         if skills.isShown { return skills.isEditing ? .skill : .skills }
+        if skills.templates.isShown { return skills.templates.isEditing ? .template : .templates }
         let isSearching = !library.query.trimmingCharacters(in: .whitespaces).isEmpty
         return library.showsAll || isSearching ? .meetings : .home
     }
@@ -130,8 +144,16 @@ struct Navigator {
         skills.isShown = true
     }
 
+    func showTemplates() {
+        leave()
+        skills.templates.reload()
+        skills.templates.isEditing = false
+        skills.templates.isShown = true
+    }
+
     func open(_ url: URL) {
         skills.isShown = false
+        skills.templates.isShown = false
         library.open(url)
     }
 
@@ -139,5 +161,6 @@ struct Navigator {
         library.showsLive = false
         library.isReading = false
         skills.isShown = false
+        skills.templates.isShown = false
     }
 }

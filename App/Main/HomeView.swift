@@ -253,7 +253,7 @@ private struct MeetingRow: View {
     private var gist: String {
         if library.beingSummarized.contains(saved.url) { return "Writing the summary" }
         guard let summary = saved.meeting.summary else { return "No summary yet" }
-        return summary.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? "No summary yet"
+        return summary.gist ?? "No summary yet"
     }
 }
 

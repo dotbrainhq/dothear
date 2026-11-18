@@ -72,6 +72,15 @@ struct Sidebar: View {
             .buttonStyle(SideRowStyle(selected: page.isSkills))
             .keyboardShortcut("3", modifiers: .command)
             .help("Skills (⌘3)")
+
+            Button {
+                nav.showTemplates()
+            } label: {
+                SideLabel("Templates", icon: "doc.text")
+            }
+            .buttonStyle(SideRowStyle(selected: page.isTemplates))
+            .keyboardShortcut("4", modifiers: .command)
+            .help("Templates (⌘4)")
         }
     }
 
@@ -140,6 +149,13 @@ extension Navigator.Page {
     fileprivate var isSkills: Bool {
         switch self {
         case .skills, .skill: true
+        default: false
+        }
+    }
+
+    fileprivate var isTemplates: Bool {
+        switch self {
+        case .templates, .template: true
         default: false
         }
     }

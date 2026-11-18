@@ -134,8 +134,9 @@ final class Library {
 
     // MARK: Summaries
 
-    /// Asks the writer for a summary and saves it into the meeting's file.
-    func summarize(_ url: URL, with writer: any Writing) {
+    /// Asks the writer for a summary, in the template's shape, and saves it into the
+    /// meeting's file.
+    func summarize(_ url: URL, with writer: any Writing, template: SummaryTemplate = .standard) {
         guard !beingSummarized.contains(url),
             let meeting = meetings.first(where: { $0.url == url })?.meeting
         else { return }
@@ -144,7 +145,7 @@ final class Library {
         Task {
             defer { beingSummarized.remove(url) }
             do {
-                let summary = try await Summarizer(writer: writer).summarize(meeting)
+                let summary = try await Summarizer(writer: writer, template: template).summarize(meeting)
                 // Read again: a mark may have changed while the writer worked, and a meeting
                 // renamed or deleted meanwhile is left alone.
                 guard var fresh = meetings.first(where: { $0.url == url })?.meeting else { return }
