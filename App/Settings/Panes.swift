@@ -47,7 +47,6 @@ struct GeneralPane: View {
                     about: "While you dictate. The words are thrown away."
                 ) { Kbd("Esc") }
             }
-            ShortcutTrial()
         }
         SpeakerNamesGroup()
         if updates.isOffered { UpdatesGroup() }

@@ -91,32 +91,3 @@ struct DictateLine: View {
             .accessibilityAddTraits(strong == nil ? [] : .updatesFrequently)
     }
 }
-
-/// A plain text box under the shortcuts, for trying dictation without leaving Settings.
-struct ShortcutTrial: View {
-    @State private var words = ""
-
-    var body: some View {
-        TextEditor(text: $words)
-            .font(.system(size: 13))
-            .foregroundStyle(Tokens.ink)
-            .scrollContentBackground(.hidden)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 8)
-            .frame(height: 62)
-            .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Tokens.line, lineWidth: 1))
-            .overlay(alignment: .topLeading) {
-                if words.isEmpty {
-                    Text("Click here, hold \(DictationShortcut.shared.label) and say something.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Tokens.ink3)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 8)
-                        .allowsHitTesting(false)
-                }
-            }
-            .accessibilityLabel("Try the shortcut")
-            .padding(.top, 2)
-    }
-}
