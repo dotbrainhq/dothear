@@ -122,10 +122,7 @@ public enum MeetingFile {
 
     /// A name goes into the file between `**` and `:**`, so it cannot hold either.
     private static func label(_ line: TranscriptLine) -> String {
-        guard let name = line.name else { return line.speaker.rawValue }
-        let clean = oneLine(name).replacing("*", with: "").replacing(":", with: "")
-            .trimmingCharacters(in: .whitespaces)
-        return clean.isEmpty || Speaker(rawValue: clean) != nil ? line.speaker.rawValue : clean
+        line.name.flatMap(TranscriptLine.name(from:)) ?? line.speaker.rawValue
     }
 
     /// Any label that is not Me or Them is the name of someone on the other side.

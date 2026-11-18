@@ -10,6 +10,8 @@ public struct Meeting: Sendable, Equatable {
     public var source: String?
     public private(set) var lines: [TranscriptLine]
     public private(set) var marked: Set<TranscriptLine.ID>
+    /// Lines the person named themselves. What they typed outlasts anything heard later.
+    private var namedByHand: Set<TranscriptLine.ID> = []
     /// Nil until a writer has been asked for one.
     public var summary: MeetingSummary?
 
@@ -58,6 +60,8 @@ public struct Meeting: Sendable, Equatable {
 
     private mutating func place(_ line: TranscriptLine) {
         if let index = lines.lastIndex(where: { $0.id == line.id }) {
+            var line = line
+            if namedByHand.contains(line.id) { line.name = lines[index].name }
             lines[index] = line
         } else {
             let after = lines.lastIndex { $0.start <= line.start }
@@ -77,6 +81,34 @@ public struct Meeting: Sendable, Equatable {
     public mutating func setMarked(_ isMarked: Bool, line id: TranscriptLine.ID) {
         guard lines.contains(where: { $0.id == id }) else { return }
         if isMarked { marked.insert(id) } else { marked.remove(id) }
+    }
+
+    // MARK: Naming by hand
+
+    /// The names on the other side's lines, in the order they were first heard.
+    public var names: [String] {
+        var seen: Set<String> = []
+        return lines.compactMap(\.name).filter { seen.insert($0).inserted }
+    }
+
+    /// How many of the other side's lines have no name, leaving out `id`.
+    public func unnamedLines(besides id: TranscriptLine.ID) -> Int {
+        lines.count { $0.speaker == .them && $0.name == nil && $0.id != id }
+    }
+
+    /// Puts a name on one of the other side's lines, or takes it off with nil. A name that
+    /// is empty, or is Me or Them, takes it off too.
+    /// - Parameter andUnnamed: Also names every line of theirs that has no name yet.
+    public mutating func setName(
+        _ name: String?, line id: TranscriptLine.ID, andUnnamed: Bool = false
+    ) {
+        let name = name.flatMap(TranscriptLine.name(from:))
+        for index in lines.indices where lines[index].speaker == .them {
+            let line = lines[index]
+            guard line.id == id || (andUnnamed && name != nil && line.name == nil) else { continue }
+            lines[index].name = name
+            namedByHand.insert(line.id)
+        }
     }
 
     /// Puts the lines in the order they were said. The two speakers arrive on their own
@@ -114,5 +146,14 @@ public struct Meeting: Sendable, Equatable {
 }
 
 extension TranscriptLine {
+    /// A name as it can be kept: on one line, without the `*` and `:` the saved file puts
+    /// around it. Nil when nothing is left, or when it is Me or Them.
+    public static func name(from typed: String) -> String? {
+        let clean = typed.split(whereSeparator: \.isNewline).joined(separator: " ")
+            .replacing("*", with: "").replacing(":", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        return clean.isEmpty || Speaker(rawValue: clean) != nil ? nil : clean
+    }
+
     public var plainText: String { "[\(timestamp)] \(label): \(text)" }
 }

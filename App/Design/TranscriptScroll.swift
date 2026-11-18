@@ -12,6 +12,8 @@ struct TranscriptScroll<Header: View>: View {
     /// True while the meeting is still running: new lines pull the view down.
     var follows = false
     let setMarked: (Bool, TranscriptLine.ID) -> Void
+    /// A name for one of their lines, or nil for Them; true to name every line still Them.
+    let setName: (String?, TranscriptLine.ID, Bool) -> Void
     /// Scrolls with the lines, above them.
     @ViewBuilder var header: Header
 
@@ -20,8 +22,14 @@ struct TranscriptScroll<Header: View>: View {
     /// A transcript with names in it gives the left column room for them.
     private var hasNames: Bool { lines.contains { $0.name != nil } }
     private let keyboard = KeyboardUse.shared
+    private var names: [String] {
+        var seen: Set<String> = []
+        return lines.compactMap(\.name).filter { seen.insert($0).inserted }
+    }
 
     var body: some View {
+        let names = names
+        let unnamed = lines.count { $0.speaker == .them && $0.name == nil }
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -34,7 +42,10 @@ struct TranscriptScroll<Header: View>: View {
                                 picked = picked == line.id ? nil : line.id
                                 isFocused = true
                             },
-                            setMarked: { setMarked($0, line.id) }
+                            setMarked: { setMarked($0, line.id) },
+                            names: names,
+                            others: unnamed - (line.speaker == .them && line.name == nil ? 1 : 0),
+                            setName: { setName($0, line.id, $1) }
                         )
                         .id(line.id)
                     }
@@ -105,8 +116,15 @@ private struct TranscriptRow: View {
     let isMarked: Bool
     let pick: () -> Void
     let setMarked: (Bool) -> Void
+    /// The names already in this transcript.
+    let names: [String]
+    /// How many other lines are still Them.
+    let others: Int
+    let setName: (String?, Bool) -> Void
 
     @State private var hovering = false
+    @State private var isNaming = false
+    @State private var hasRoomBelow = true
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
@@ -135,6 +153,20 @@ private struct TranscriptRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Hung from the words, not the name, so the field stays inside the window.
+            .overlay(alignment: .leading) {
+                Color.clear
+                    .frame(width: NameField.width)
+                    .allowsHitTesting(false)
+                    .popover(isPresented: $isNaming, arrowEdge: hasRoomBelow ? .bottom : .top) {
+                        NameField(others: others) { name, all in
+                            setName(name, all)
+                            isNaming = false
+                        } cancel: {
+                            isNaming = false
+                        }
+                    }
+            }
 
             Button {
                 Clipboard.copy(line.plainText)
@@ -153,10 +185,27 @@ private struct TranscriptRow: View {
         .background(ground)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .onGeometryChange(for: Bool.self) { row in
+            guard let shown = row.bounds(of: .scrollView) else { return true }
+            return shown.maxY - row.size.height >= NameField.height
+        } action: {
+            hasRoomBelow = $0
+        }
         .onTapGesture(perform: pick)
         .contextMenu {
             Button("Copy line") { Clipboard.copy(line.plainText) }
             Button(isMarked ? "Remove mark" : "Mark moment") { setMarked(!isMarked) }
+            if line.speaker == .them, line.isFinal {
+                Divider()
+                Menu("Speaker") {
+                    ForEach(names, id: \.self) { name in
+                        Toggle(name, isOn: said(by: name))
+                    }
+                    Button("Someone else…") { isNaming = true }
+                    Divider()
+                    Toggle(Speaker.them.rawValue, isOn: said(by: nil))
+                }
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
@@ -164,6 +213,11 @@ private struct TranscriptRow: View {
             setMarked(!isMarked)
         }
         .accessibilityAction(named: "Copy line") { Clipboard.copy(line.plainText) }
+    }
+
+    /// A tick on who the line says now; choosing another puts that name on this line.
+    private func said(by name: String?) -> Binding<Bool> {
+        Binding(get: { line.name == name }, set: { _ in setName(name, false) })
     }
 
     private var ground: Color {
@@ -188,15 +242,80 @@ private struct TranscriptRow: View {
     }
 }
 
+/// The one field for a name that is not in the list yet.
+private struct NameField: View {
+    let others: Int
+    let save: (String, Bool) -> Void
+    let cancel: () -> Void
+
+    static let width: CGFloat = 284
+    /// The most it takes, arrow included, when it opens under a line.
+    static let height: CGFloat = 170
+
+    @State private var name = ""
+    @State private var all = false
+    @FocusState private var isFocused: Bool
+
+    private var isReady: Bool { TranscriptLine.name(from: name) != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Who said this?")
+                    .font(Tokens.label)
+                    .foregroundStyle(Tokens.ink)
+                TextField("Name", text: $name)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Tokens.ink)
+                    .focused($isFocused)
+                    .onSubmit { if isReady { save(name, all) } }
+                    .padding(.horizontal, 8)
+                    .frame(height: Tokens.controlHeight)
+                    .background(Tokens.ground, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Tokens.ink, lineWidth: 1.5))
+                    .accessibilityLabel("Who said this?")
+            }
+            if others > 0 {
+                Toggle(
+                    others == 1 ? "Use for the other Them line too" : "Use for the other \(others) Them lines too",
+                    isOn: $all
+                )
+                .toggleStyle(.checkbox)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Tokens.ink2)
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel", action: cancel)
+                    .buttonStyle(LineButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") { save(name, all) }
+                    .buttonStyle(InkButtonStyle(big: false))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!isReady)
+            }
+        }
+        .padding(14)
+        .frame(width: Self.width)
+        .onAppear { isFocused = true }
+        // A field left open would float over whichever app comes to the front.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            cancel()
+        }
+    }
+}
+
 extension TranscriptScroll where Header == EmptyView {
     init(
         lines: [TranscriptLine], marked: Set<TranscriptLine.ID>, query: String = "",
         nextMatch: Int = 0, follows: Bool = false,
-        setMarked: @escaping (Bool, TranscriptLine.ID) -> Void
+        setMarked: @escaping (Bool, TranscriptLine.ID) -> Void,
+        setName: @escaping (String?, TranscriptLine.ID, Bool) -> Void
     ) {
         self.init(
             lines: lines, marked: marked, query: query, nextMatch: nextMatch, follows: follows,
-            setMarked: setMarked
+            setMarked: setMarked, setName: setName
         ) { EmptyView() }
     }
 }

@@ -41,7 +41,8 @@ struct MeetingPage: View {
                 TranscriptScroll(
                     lines: meeting.lines, marked: meeting.marked, query: query,
                     nextMatch: nextMatch,
-                    setMarked: { library.setMarked($0, line: $1, in: saved) }
+                    setMarked: { library.setMarked($0, line: $1, in: saved) },
+                    setName: { library.setName($0, line: $1, andUnnamed: $2, in: saved) }
                 ) {
                     moments
                     heading("Transcript").padding(.top, 22).padding(.bottom, 4)

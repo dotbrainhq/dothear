@@ -40,6 +40,43 @@ struct MeetingTests {
         #expect(meeting.markedLines.map(\.text) == ["Later line"])
     }
 
+    @Test func aNameGoesOnOneLineOfTheirs() {
+        var meeting = sample()
+        meeting.setName("  Dana: Okafor* ", line: meeting.lines[0].id)
+        #expect(meeting.lines.map(\.label) == ["Dana Okafor", "Me", "Them"])
+        #expect(meeting.names == ["Dana Okafor"])
+        #expect(meeting.unnamedLines(besides: meeting.lines[0].id) == 1)
+    }
+
+    @Test func aNameCanCoverEveryLineStillThem() {
+        var meeting = sample()
+        meeting.hear(line(.them, "One more thing.", at: 3730))
+        meeting.setName("Priya Nair", line: meeting.lines[3].id)
+        meeting.setName("Dana Okafor", line: meeting.lines[0].id, andUnnamed: true)
+        #expect(meeting.lines.map(\.label) == ["Dana Okafor", "Me", "Dana Okafor", "Priya Nair"])
+        #expect(meeting.names == ["Dana Okafor", "Priya Nair"])
+    }
+
+    @Test func aNameCanBeTakenOffAndMeKeepsNone() {
+        var meeting = sample()
+        meeting.setName("Dana Okafor", line: meeting.lines[0].id)
+        meeting.setName("Them", line: meeting.lines[0].id, andUnnamed: true)
+        meeting.setName("Dana Okafor", line: meeting.lines[1].id)
+        #expect(meeting.lines.map(\.label) == ["Them", "Me", "Them"])
+    }
+
+    @Test func aNameGivenByHandOutlastsWhatIsHeardLater() {
+        var meeting = Meeting(title: "Meeting", started: tenOClock)
+        var heard = line(.them, "And does that", at: 4, final: false)
+        meeting.hear(heard)
+        meeting.setName("Dana Okafor", line: heard.id)
+        heard.text = "And does that change for wholesale orders?"
+        heard.name = "Priya Nair"
+        heard.isFinal = true
+        meeting.hear(heard)
+        #expect(meeting.lines.map(\.plainText) == ["[0:04] Dana Okafor: And does that change for wholesale orders?"])
+    }
+
     @Test func aMarkCanBeTakenBack() {
         var meeting = sample()
         let id = meeting.lines[1].id

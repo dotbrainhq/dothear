@@ -20,8 +20,10 @@ struct LiveView: View {
                 } else {
                     TranscriptScroll(
                         lines: meeting.lines, marked: meeting.marked, query: query,
-                        nextMatch: nextMatch, follows: true
-                    ) { session.setMarked($0, line: $1) }
+                        nextMatch: nextMatch, follows: true,
+                        setMarked: { session.setMarked($0, line: $1) },
+                        setName: { session.setName($0, line: $1, andUnnamed: $2) }
+                    )
                 }
             } else {
                 idle

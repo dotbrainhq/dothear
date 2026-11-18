@@ -165,6 +165,10 @@ final class MeetingSession {
         meeting?.setMarked(isMarked, line: line)
     }
 
+    func setName(_ name: String?, line: TranscriptLine.ID, andUnnamed: Bool) {
+        meeting?.setName(name, line: line, andUnnamed: andUnnamed)
+    }
+
     private func listen() async throws {
         guard await microphoneAllowed() else {
             problem = .microphoneOff

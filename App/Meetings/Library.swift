@@ -93,6 +93,14 @@ final class Library {
         write(meeting, over: saved.url, failing: "The mark could not be saved.")
     }
 
+    func setName(
+        _ name: String?, line: TranscriptLine.ID, andUnnamed: Bool, in saved: MeetingStore.Saved
+    ) {
+        var meeting = saved.meeting
+        meeting.setName(name, line: line, andUnnamed: andUnnamed)
+        write(meeting, over: saved.url, failing: "The name could not be saved.")
+    }
+
     func moveToTrash(_ saved: MeetingStore.Saved) {
         do {
             try store.moveToTrash(saved.url)
