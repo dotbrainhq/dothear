@@ -207,6 +207,7 @@ struct PanelView: View {
                 Spacer(minLength: 0)
             }
             if dictation.needsPasteAccess { PasteAccessBlock().padding(.top, 4) }
+            if let last = dictation.last { LastDictationLine(last: last) }
         }
         .padding(.horizontal, Tokens.pad)
         .padding(.vertical, 10)
@@ -262,5 +263,55 @@ struct PanelView: View {
     private func open(_ window: String) {
         openWindow(id: window)
         NSApplication.shared.activate()
+    }
+}
+
+/// The last dictation in the panel: the start of the words, when they were said, and Copy.
+private struct LastDictationLine: View {
+    let last: LastDictation
+    @Environment(DictationSession.self) private var dictation
+    @State private var copied: Task<Void, Never>?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(last.text)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Tokens.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                TimelineView(.periodic(from: .now, by: 30)) { moment in
+                    Text(last.caption(now: moment.date))
+                        .font(Tokens.small)
+                        .foregroundStyle(Tokens.ink2)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(copied == nil ? "Copy" : "Copied") { copy() }
+                .buttonStyle(LineButtonStyle())
+                .frame(minWidth: 64, alignment: .trailing)
+                .disabled(copied != nil)
+                .accessibilityLabel(copied == nil ? "Copy the last dictation" : "Copied")
+        }
+        .padding(.top, 10)
+        .overlay(alignment: .top) { Rectangle().fill(Tokens.lineSoft).frame(height: 1) }
+        .padding(.top, 4)
+        // A new dictation gets its Copy button back at once.
+        .onChange(of: last) { clear() }
+        .onDisappear { clear() }
+    }
+
+    private func copy() {
+        dictation.copyLast()
+        copied = Task {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { copied = nil }
+        }
+    }
+
+    private func clear() {
+        copied?.cancel()
+        copied = nil
     }
 }

@@ -41,6 +41,9 @@ final class DictationSession {
     private(set) var sentTo: String?
     /// Why the exact words were pasted although the skill rewrites.
     private(set) var plainBecause: String?
+    /// The last dictation that was pasted or copied, for copying it again. Kept here in
+    /// memory and nowhere else, so it is gone when dotHear quits.
+    private(set) var last: LastDictation?
 
     private let meetings: MeetingSession
     private let library: Library
@@ -220,6 +223,8 @@ final class DictationSession {
         }
         guard !said.isEmpty else { return show(.nothingHeard, for: .seconds(3)) }
         let text = await shaped(said)
+        last = LastDictation(
+            text: text, skill: skill.rewrites && plainBecause == nil ? skill.name : nil)
         #if DEBUG
             if let writesTo {
                 try? text.write(to: writesTo, atomically: true, encoding: .utf8)
@@ -311,6 +316,14 @@ final class DictationSession {
     }
 
     // MARK: Pasting
+
+    /// Puts the last dictation on the clipboard and leaves it there.
+    func copyLast() {
+        guard let last else { return }
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(last.text, forType: .string)
+    }
 
     func askToPaste() {
         Paster.askToPaste()
