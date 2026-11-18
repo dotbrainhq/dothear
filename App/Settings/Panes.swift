@@ -45,7 +45,74 @@ struct GeneralPane: View {
                 ) { Kbd(DictationSession.keys) }
             }
         }
+        SpeakerNamesGroup()
         if updates.isOffered { UpdatesGroup() }
+    }
+}
+
+/// The beta switch for names in the transcript. With the switch on and no Accessibility
+/// permission, it says so and offers the way to System Settings.
+private struct SpeakerNamesGroup: View {
+    @AppStorage(SpeakerNaming.key) private var isOn = false
+    @State private var isAllowed = SpeakerNaming.isAllowed
+
+    var body: some View {
+        SettingsGroup(title: "Speaker names", about: "Who said what, read from your meeting app.") {
+            Toggle(isOn: $isOn) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 7) {
+                        Text("Name who is speaking")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Tokens.ink)
+                        Text("Beta")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Tokens.ink2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Tokens.line, lineWidth: 1))
+                    }
+                    Text(
+                        "Reads the names and the speaker your meeting app shows. A line dotHear is not sure about stays as Them."
+                    )
+                    .font(Tokens.small)
+                    .foregroundStyle(Tokens.ink2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .tint(Tokens.ink)
+            .padding(12)
+            .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Tokens.line, lineWidth: 1))
+            if isOn, !isAllowed {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("dotHear needs Accessibility to read the names")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Tokens.ink)
+                        Text("Until then, lines stay as Them.")
+                            .font(Tokens.small)
+                            .foregroundStyle(Tokens.ink2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Open System Settings") { SpeakerNaming.askForAccess() }
+                        .buttonStyle(LineButtonStyle())
+                }
+            } else if isOn {
+                SettingsNote(
+                    "Names are read while you are in the meeting and saved only in your transcript. Nobody in the meeting is told, and nothing is sent."
+                )
+            }
+        }
+        .task {
+            // macOS does not say when the permission changes, so look while this is on screen.
+            while !Task.isCancelled {
+                isAllowed = SpeakerNaming.isAllowed
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 }
 
@@ -156,6 +223,7 @@ struct SpeechPane: View {
     @State private var download = SpeechDownload()
     /// Bumped after a download so the rows read the disk again.
     @State private var looked = 0
+    @Environment(Questions.self) private var questions
 
     private var chosen: SpeechModel { SpeechModel(rawValue: stored) ?? .current() }
 
@@ -196,6 +264,14 @@ struct SpeechPane: View {
                             .frame(maxWidth: 260)
                             .padding(.top, 6)
                             .accessibilityLabel("Downloading \(model.name)")
+                    } else if isHere, model != chosen {
+                        // A running meeting may still be reading this model.
+                        Button { askToRemove(model) } label: {
+                            Labeled("Remove from this Mac", icon: "trash")
+                        }
+                        .buttonStyle(LineButtonStyle())
+                        .disabled(session.meeting != nil)
+                        .padding(.top, 6)
                     }
                 }
                 .id("\(model.rawValue) \(looked)")
@@ -203,6 +279,26 @@ struct SpeechPane: View {
             SettingsNote(
                 "A change counts from the next meeting or dictation. One that is running keeps the model it started with."
             )
+        }
+        #if DEBUG
+            .onAppear {
+                // `-removeModel standard` opens the question at launch.
+                UserDefaults.standard.string(forKey: "removeModel")
+                    .flatMap(SpeechModel.init).map(askToRemove)
+            }
+        #endif
+    }
+
+    private func askToRemove(_ model: SpeechModel) {
+        questions.ask(
+            "Remove \(model.name)?",
+            message:
+                "This frees \(model.approximateBytes / 1_000_000) MB. You can download it again at any time.",
+            action: "Remove"
+        ) {
+            try? ModelStore(model: model).delete()
+            looked += 1
+            session.speechModelChanged()
         }
     }
 
@@ -462,6 +558,7 @@ struct PrivacyPane: View {
                         ?? "Off while this is on: your own agents, MCP server.")
             }
         }
+        PersonalDataGroup()
         SettingsGroup(title: "Audio") {
             SettingsNote(
                 "Audio is never saved. dotHear turns speech into text as it hears it and keeps only the text, in your meetings folder."
@@ -592,5 +689,95 @@ struct PrivacyPane: View {
             .font(Tokens.small)
             .monospacedDigit()
             .foregroundStyle(Tokens.ink2)
+    }
+}
+
+/// The switch that swaps names and contact details for stand-ins before text goes to an
+/// agent. Locked while nothing is sent at all.
+private struct PersonalDataGroup: View {
+    @Environment(Skills.self) private var skills
+
+    private static let kinds: [(String, String)] = [
+        ("People", "Person 1, Person 2"), ("Companies", "Company 1"), ("Places", "Place 1"),
+        ("Email addresses", "Email 1"), ("Phone numbers", "Phone 1"), ("Card numbers", "Card 1"),
+    ]
+
+    var body: some View {
+        @Bindable var skills = skills
+        let isLocked = skills.keepsOnThisMac
+        let isOn = skills.removesPersonalData && !isLocked
+        SettingsGroup(
+            title: "Personal data", about: "Only for text that goes to an agent you chose."
+        ) {
+            VStack(alignment: .leading, spacing: 0) {
+                Toggle(
+                    isOn: Binding(get: { isOn }, set: { skills.removesPersonalData = $0 })
+                ) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Remove personal data first")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(isLocked ? Tokens.ink3 : Tokens.ink)
+                        Text(
+                            isLocked
+                                ? "Not needed while \u{201C}Keep everything on this Mac\u{201D} is on. Nothing is sent."
+                                : "Names, email addresses, phone numbers and card numbers are swapped for stand-ins like Person 1 before text goes to your agent."
+                        )
+                        .font(Tokens.small)
+                        .foregroundStyle(Tokens.ink2)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.switch)
+                .tint(Tokens.ok)
+                .disabled(isLocked)
+                .padding(12)
+                if isOn {
+                    row("What is swapped") {
+                        VStack(spacing: 0) {
+                            ForEach(Self.kinds, id: \.0) { kind, standIn in
+                                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                    Text(kind)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(Tokens.ink)
+                                        .frame(width: 130, alignment: .leading)
+                                    Text(standIn).font(Tokens.small).foregroundStyle(Tokens.ink2)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.vertical, 5)
+                                .overlay(alignment: .top) {
+                                    Rectangle().fill(Tokens.lineSoft).frame(height: 1)
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        .padding(.top, 6)
+                    }
+                    row("It can miss things") {
+                        Text(
+                            "A name dotHear does not recognise goes out as it was said. Read a transcript first if it must not leave this Mac at all, or turn on \u{201C}Keep everything on this Mac\u{201D}."
+                        )
+                        .font(Tokens.small)
+                        .foregroundStyle(Tokens.ink2)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 2)
+                    }
+                }
+            }
+            .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Tokens.line, lineWidth: 1))
+        }
+    }
+
+    private func row(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Tokens.ink)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .overlay(alignment: .top) { Rectangle().fill(Tokens.line).frame(height: 1) }
     }
 }

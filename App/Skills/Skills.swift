@@ -66,6 +66,10 @@ final class Skills {
     var letsAgentsRead: Bool {
         didSet { UserDefaults.standard.set(letsAgentsRead, forKey: AgentAccess.agentsKey) }
     }
+    /// Names and contact details are swapped for stand-ins before text goes to an agent.
+    var removesPersonalData: Bool {
+        didSet { UserDefaults.standard.set(removesPersonalData, forKey: AgentAccess.personalDataKey) }
+    }
     /// Read again whenever the person comes back: Apple Intelligence can be switched on meanwhile.
     private(set) var localModel = LocalWriter.state
     let connections: ConnectionLog = {
@@ -99,6 +103,7 @@ final class Skills {
         writer = WriterChoice(stored: defaults.string(forKey: Self.engineKey))
         keepsOnThisMac = defaults.bool(forKey: Self.lockKey)
         letsAgentsRead = defaults.bool(forKey: AgentAccess.agentsKey)
+        removesPersonalData = defaults.bool(forKey: AgentAccess.personalDataKey)
         everywhereID = defaults.string(forKey: Self.everywhereKey) ?? Skill.plain.id
         reload()
         Task { agents = await AgentLocator().findAll() }
@@ -136,9 +141,10 @@ final class Skills {
                 return nil
             }
             let connections = connections
-            return NotedWriter(Rewriter(cli: cli)) { name, company in
+            let noted = NotedWriter(Rewriter(cli: cli)) { name, company in
                 connections.note(through: name, to: company)
             }
+            return removesPersonalData ? PrivateWriter(noted) : noted
         }
     }
 

@@ -13,7 +13,8 @@ public enum MeetingTools {
                 description:
                     "Every meeting dotHear has saved on this Mac, newest first, with an id, title, local start time and length. Also gives today's date on this Mac."
             ) { _ in
-                json(MeetingReader(folder: access().folder).list())
+                let access = access()
+                return shown(json(MeetingReader(folder: access.folder).list()), to: access)
             },
             MCPTool(
                 name: "get_meeting",
@@ -22,7 +23,10 @@ public enum MeetingTools {
                 arguments: ["meeting": "An id from list_meetings, part of a title, or \"latest\"."],
                 required: ["meeting"]
             ) { given in
-                json(try MeetingReader(folder: access().folder).meeting(named: given["meeting"] ?? ""))
+                let access = access()
+                return shown(
+                    json(try MeetingReader(folder: access.folder).meeting(named: given["meeting"] ?? "")),
+                    to: access)
             },
             MCPTool(
                 name: "search_meetings",
@@ -31,8 +35,9 @@ public enum MeetingTools {
                 arguments: ["query": "One or more words. Case and accents are ignored."],
                 required: ["query"]
             ) { given in
-                let found = MeetingReader(folder: access().folder).search(given["query"] ?? "")
-                return json(found)
+                let access = access()
+                let found = MeetingReader(folder: access.folder).search(given["query"] ?? "")
+                return shown(json(found), to: access)
             },
         ]
     }
@@ -47,6 +52,12 @@ public enum MeetingTools {
             name: "dothear", version: version, tools: all(access: access),
             refusal: { access().refusal },
             answered: { client in log.note(through: logName, to: client) })
+    }
+
+    /// What an agent is handed: as saved, or with personal data swapped when the person
+    /// asked for that in Settings, Privacy.
+    static func shown(_ answer: Data, to access: AgentAccess) -> Data {
+        access.removesPersonalData ? PersonalData.hidden(inJSON: answer) : answer
     }
 
     public static func json<T: Encodable>(_ value: T, pretty: Bool = false) -> Data {
