@@ -14,7 +14,7 @@ What gets said in a meeting was meant for the people in it. dotHear treats it th
 - **Nobody to sign up with:** there's no account, so dotHear doesn't know who you are.
 - **No bot in the call:** it listens to your microphone and to the sound your Mac plays. Nothing joins the meeting.
 - **You can see when it's listening:** the Listening sign stays visible the whole time audio is captured.
-- **Nothing goes out until you say so:** every outside connection is off by default. If you pick Claude Code or Codex to write your summaries, the transcript goes to that provider, and dotHear tells you before you choose.
+- **Nothing goes out until you say so:** every outside connection is off by default. If you pick an agent tool to write your summaries, the transcript goes to that tool's provider, and dotHear names it before you choose.
 - **Your files, in your folder:** meetings are plain Markdown on your disk. Move them, back them up, or delete them and they're gone.
 - **Open source:** you don't have to take this page's word for any of it. The code that handles your audio is in this repo.
 
@@ -44,7 +44,7 @@ It listens to two things. Your microphone is labeled Me, and the sound your Mac 
 ### Summaries and action items
 
 - **Summary for each meeting:** what was said, plus the action items.
-- **You pick the engine:** Apple's on-device model on macOS 26, or your own agent command line tool: Claude Code or Codex.
+- **You pick the engine:** Apple's on-device model on macOS 26, or your own agent command line tool: Claude Code, Codex, Cursor, GitHub Copilot, Droid, Qwen Code or Pi.
 - **Personal data removal:** optional. It takes names, emails, phone numbers and card numbers out of the text before it goes to an agent tool.
 
 ### Notes for AI agents

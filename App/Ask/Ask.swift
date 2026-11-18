@@ -122,7 +122,7 @@ final class Ask {
     // MARK: When there is no answer
 
     private static let whoAnswers =
-        "Ask uses the same writer as your summaries: the model on this Mac, or your own Claude Code or Codex."
+        "Ask uses the same writer as your summaries: the model on this Mac, or your own agent."
 
     /// Nobody can be asked right now.
     static func trouble(for skills: Skills) -> Trouble {

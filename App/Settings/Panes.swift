@@ -499,7 +499,8 @@ struct SummariesPane: View {
             }
             if skills.agents.isEmpty {
                 SettingsNote(
-                    "dotHear also looks for Claude Code and Codex, and found neither on this Mac.")
+                    "dotHear also looks for Claude Code, Codex, Cursor, GitHub Copilot, Droid, Qwen Code and Pi. None of them is on this Mac."
+                )
             }
 
             Choice(
@@ -578,6 +579,10 @@ struct SummariesPane: View {
         if !isFound { return "No longer found on this Mac." }
         if skills.keepsOnThisMac {
             return "Off while everything is kept on this Mac. Change that under Privacy."
+        }
+        if kind.canReadFiles {
+            return
+                "Sends the text to \(kind.provider). It can open files on this Mac while it writes, and can't change one or run a command."
         }
         return "Sends the text to \(kind.provider)."
     }
