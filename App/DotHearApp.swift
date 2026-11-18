@@ -88,10 +88,12 @@ struct DotHearApp: App {
         #if DEBUG
             Window("Listening check", id: "listening-check") {
                 ListeningCheckView()
+                    .background(NotReopened())
             }
             // The panel in a window, so it can be looked at without the menu bar.
             Window("Panel check", id: "panel-check") {
                 PanelView()
+                    .background(NotReopened())
                     .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, notes: notes, updates: updates, ask: ask))
             }
             .windowResizability(.contentSize)
@@ -182,6 +184,16 @@ private struct MeetingCommands: View {
         var body: some View {
             Button("Listening check") { openWindow(id: "listening-check") }
             Button("Panel check") { openWindow(id: "panel-check") }
+        }
+    }
+
+    /// Keeps a check window out of what macOS reopens at the next launch, so it shows
+    /// only when a menu item or a launch flag asks for it.
+    struct NotReopened: NSViewRepresentable {
+        func makeNSView(context: Context) -> NSView { NSView() }
+
+        func updateNSView(_ view: NSView, context: Context) {
+            DispatchQueue.main.async { view.window?.isRestorable = false }
         }
     }
 
