@@ -50,7 +50,7 @@ struct MeetingPage: View {
             } else {
                 TranscriptScroll(
                     lines: meeting.lines, marked: meeting.marked, query: query,
-                    nextMatch: nextMatch,
+                    nextMatch: nextMatch, invited: meeting.invitedUnheard,
                     setMarked: { library.setMarked($0, line: $1, in: saved) },
                     setName: { library.setName($0, line: $1, andUnnamed: $2, in: saved) }
                 ) {
@@ -139,6 +139,8 @@ struct MeetingPage: View {
             .foregroundStyle(Tokens.ink2)
             .lineLimit(1)
             .padding(.top, 6)
+
+            GuestLine(names: meeting.attendees).padding(.top, 4)
 
             HStack(spacing: 8) {
                 SideSwitch(showsSummary: $showsSummary)

@@ -7,6 +7,7 @@ struct DotHearApp: App {
     @State private var dictation: DictationSession
     @State private var skills: Skills
     @State private var agenda: Agenda
+    @State private var notes: EventNotes
     @State private var updates: Updates
     /// The chat on the Ask page. It is kept as long as dotHear runs, and no longer.
     @State private var ask = Ask()
@@ -25,7 +26,8 @@ struct DotHearApp: App {
         _agenda = State(initialValue: agenda)
         _updates = State(
             initialValue: Updates(skills: skills, meetingIsRunning: { session.meeting != nil }))
-        session.eventTitle = { agenda.current(at: .now)?.title }
+        session.event = { agenda.current(at: .now)?.core }
+        _notes = State(initialValue: EventNotes(session: session, agenda: agenda))
         _dictation = State(
             initialValue: DictationSession(meetings: session, library: library, skills: skills))
         // The local model writes a summary as soon as a meeting ends. An agent never does
@@ -38,12 +40,12 @@ struct DotHearApp: App {
 
     var body: some Scene {
         Window("dotHear", id: "main") {
-            MainView().modifier(AsksQuestions(questions: questions)).modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates, ask: ask))
+            MainView().modifier(AsksQuestions(questions: questions)).modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, notes: notes, updates: updates, ask: ask))
                 #if DEBUG
                     .modifier(
                         DebugOpening(
                             session: session, dictation: dictation, library: library, skills: skills,
-                            ask: ask))
+                            ask: ask, notes: notes))
                 #endif
         }
         .windowStyle(.hiddenTitleBar)
@@ -59,7 +61,7 @@ struct DotHearApp: App {
         }
 
         MenuBarExtra {
-            PanelView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates, ask: ask))
+            PanelView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, notes: notes, updates: updates, ask: ask))
         } label: {
             // The lit sign and the running time, so listening shows from any app.
             if session.meeting != nil {
@@ -80,7 +82,7 @@ struct DotHearApp: App {
         Settings {
             SettingsView()
                 .modifier(AsksQuestions(questions: settingsQuestions))
-                .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates, ask: ask))
+                .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, notes: notes, updates: updates, ask: ask))
         }
 
         #if DEBUG
@@ -90,7 +92,7 @@ struct DotHearApp: App {
             // The panel in a window, so it can be looked at without the menu bar.
             Window("Panel check", id: "panel-check") {
                 PanelView()
-                    .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates, ask: ask))
+                    .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, notes: notes, updates: updates, ask: ask))
             }
             .windowResizability(.contentSize)
         #endif
@@ -105,6 +107,7 @@ private struct Shared: ViewModifier {
     let dictation: DictationSession
     let skills: Skills
     let agenda: Agenda
+    let notes: EventNotes
     let updates: Updates
     let ask: Ask
 
@@ -112,6 +115,7 @@ private struct Shared: ViewModifier {
         content
             .environment(ask)
             .environment(agenda)
+            .environment(notes)
             .environment(updates)
             .environment(library)
             .environment(session)
@@ -125,6 +129,7 @@ private struct Shared: ViewModifier {
                 dictation.lookAgain()
                 skills.reload()
                 agenda.lookAgain()
+                notes.look()
             }
     }
 }
@@ -189,6 +194,7 @@ private struct MeetingCommands: View {
         let library: Library
         let skills: Skills
         let ask: Ask
+        let notes: EventNotes
         @Environment(\.openWindow) private var openWindow
         @Environment(\.openSettings) private var openSettings
 
@@ -241,6 +247,7 @@ private struct MeetingCommands: View {
                 }
                 library.rehearseSummaryTrouble()
                 session.rehearseIfAsked()
+                notes.rehearseIfAsked()
                 dictation.rehearseIfAsked()
                 // `-show home` stays on the home page while a rehearsed meeting runs.
                 if shown.contains("home") { library.showsLive = false }

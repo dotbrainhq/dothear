@@ -7,6 +7,7 @@ struct PanelView: View {
     @Environment(Library.self) private var library
     @Environment(DictationSession.self) private var dictation
     @Environment(Updates.self) private var updates
+    @Environment(EventNotes.self) private var notes
     @Environment(\.openWindow) private var openWindow
     @AppStorage(FirstRunModel.doneKey) private var isSetUp = false
 
@@ -60,7 +61,10 @@ struct PanelView: View {
         .frame(width: Tokens.panelWidth)
         .background(Tokens.ground)
         .focusEffectDisabled()
-        .onAppear { session.lookAgain() }
+        .onAppear {
+            session.lookAgain()
+            notes.look()
+        }
     }
 
     // MARK: States
@@ -96,7 +100,26 @@ struct PanelView: View {
             Kbd("⌃⌥M")
         }
 
-        if let app = session.callApp, session.canStart {
+        if let event = notes.offered, session.canStart {
+            // The event going on, or about to: one Start, and the meeting takes its name.
+            HStack(spacing: 8) {
+                Image(systemName: "calendar")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Tokens.ink)
+                    .accessibilityHidden(true)
+                Text(notes.offeredLine)
+                    .font(Tokens.small)
+                    .foregroundStyle(Tokens.ink)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Start") { notes.start(event) }
+                    .buttonStyle(LineButtonStyle())
+                    .accessibilityLabel("Start meeting")
+            }
+            .padding(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 8))
+            .background(Tokens.accentSoft, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Tokens.line, lineWidth: 1))
+        } else if let app = session.callApp, session.canStart {
             HStack(spacing: 8) {
                 Image(systemName: "waveform")
                     .font(.system(size: 12, weight: .medium))

@@ -20,7 +20,7 @@ struct LiveView: View {
                 } else {
                     TranscriptScroll(
                         lines: meeting.lines, marked: meeting.marked, query: query,
-                        nextMatch: nextMatch, follows: true,
+                        nextMatch: nextMatch, follows: true, invited: meeting.invitedUnheard,
                         setMarked: { session.setMarked($0, line: $1) },
                         setName: { session.setName($0, line: $1, andUnnamed: $2) }
                     )
@@ -54,6 +54,7 @@ struct LiveView: View {
             .monospacedDigit()
             .foregroundStyle(Tokens.ink2)
             .padding(.top, 3)
+            GuestLine(names: meeting.attendees).padding(.top, 4)
             HStack(spacing: 8) {
                 SearchField(
                     prompt: "Search this transcript", text: $query,

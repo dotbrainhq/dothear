@@ -1,4 +1,5 @@
 import AppKit
+import DotHearCore
 import EventKit
 import Foundation
 import Observation
@@ -9,14 +10,17 @@ import Observation
 @Observable
 final class Agenda {
     struct Event: Identifiable, Equatable {
-        let id: String
-        let title: String
-        let start: Date
-        let end: Date
+        /// What starting a meeting needs: the title, the times, the guests and the call.
+        let core: CalendarEvent
         /// The calendar it sits in: "Work".
         let calendar: String
+
+        var id: String { core.id }
+        var title: String { core.title }
+        var start: Date { core.start }
+        var end: Date { core.end }
         /// "Zoom, with Dana Okafor and 2 others". Empty when the event says neither.
-        let about: String
+        var about: String { core.about }
     }
 
     enum Access { case notAsked, allowed, refused }
@@ -112,8 +116,11 @@ final class Agenda {
 
     /// The event going on now, counting the five minutes before it starts.
     func current(at now: Date) -> Event? {
-        events.last { $0.start.addingTimeInterval(-300) <= now && now < $0.end }
+        events.last { $0.start.addingTimeInterval(-EventStart.early) <= now && now < $0.end }
     }
+
+    /// Every event as the start rule reads it. Empty while the calendar is off.
+    var forStarting: [CalendarEvent] { events.map(\.core) }
 
     /// Today's events that have not started.
     func ahead(of now: Date) -> [Event] {
@@ -142,32 +149,37 @@ final class Agenda {
             matching: store.predicateForEvents(withStart: from, end: to, calendars: nil))
         events =
             found
-            .filter { !$0.isAllDay && $0.status != .canceled }
+            .filter { !$0.isAllDay && $0.status != .canceled && !Self.isDeclined($0) }
             .sorted { $0.startDate < $1.startDate }
             .map { event in
-                Event(
-                    id: "\(event.eventIdentifier ?? event.title ?? "")@\(event.startDate.timeIntervalSince1970)",
-                    title: (event.title ?? "").isEmpty ? "No title" : event.title,
-                    start: event.startDate, end: event.endDate,
-                    calendar: event.calendar?.title ?? "",
-                    about: Self.about(event))
+                // People only: a room or a projector is invited too, and is no guest.
+                let others = (event.attendees ?? []).filter {
+                    !$0.isCurrentUser && $0.participantType != .room
+                        && $0.participantType != .resource
+                }
+                var seen: Set<String> = []
+                let names = others.compactMap { Guests.name(from: $0.name) }
+                    .filter { seen.insert($0).inserted }
+                let place = Self.place(event)
+                return Event(
+                    core: CalendarEvent(
+                        id: "\(event.eventIdentifier ?? event.title ?? "")@\(event.startDate.timeIntervalSince1970)",
+                        title: (event.title ?? "").isEmpty ? "No title" : event.title,
+                        start: event.startDate, end: event.endDate, guests: names,
+                        // Known only by an address: counted, never written out.
+                        unnamedGuests: others.count { Guests.name(from: $0.name) == nil },
+                        place: place.name, hasCall: place.isCall),
+                    calendar: event.calendar?.title ?? "")
             }
     }
 
-    private static func about(_ event: EKEvent) -> String {
-        let guests = (event.attendees ?? []).filter { !$0.isCurrentUser }.compactMap(\.name)
-        let with: String? =
-            switch guests.count {
-            case 0: nil
-            case 1: "with \(guests[0])"
-            case 2: "with \(guests[0]) and \(guests[1])"
-            default: "with \(guests[0]) and \(guests.count - 1) others"
-            }
-        return [place(event), with].compactMap(\.self).joined(separator: ", ")
+    /// The person said no to this one.
+    private static func isDeclined(_ event: EKEvent) -> Bool {
+        (event.attendees ?? []).contains { $0.isCurrentUser && $0.participantStatus == .declined }
     }
 
     /// The call app the event links to, or the room it names.
-    private static func place(_ event: EKEvent) -> String? {
+    private static func place(_ event: EKEvent) -> (name: String?, isCall: Bool) {
         let text = [event.url?.absoluteString, event.location, event.notes]
             .compactMap(\.self).joined(separator: " ").lowercased()
         let apps = [
@@ -175,35 +187,61 @@ final class Agenda {
             ("teams.microsoft.com", "Microsoft Teams"), ("teams.live.com", "Microsoft Teams"),
             ("webex.com", "Webex"), ("facetime.apple.com", "FaceTime"),
         ]
-        if let app = apps.first(where: { text.contains($0.0) }) { return app.1 }
+        if let app = apps.first(where: { text.contains($0.0) }) { return (app.1, true) }
         let room = (event.location ?? "").split(whereSeparator: \.isNewline).first.map(String.init)
-        guard let room, !room.isEmpty, !room.lowercased().hasPrefix("http") else { return nil }
-        return room
+        guard let room, !room.isEmpty, !room.lowercased().hasPrefix("http") else {
+            return (nil, false)
+        }
+        return (room, false)
     }
 
     #if DEBUG
+        /// Kept from launch, so a made-up event does not move each time it is read.
+        private static let sampleNow = Date.now
+
+        /// `-eventIn 0` puts the first made-up event at launch (seconds; 18 minutes when
+        /// not given), and `-eventTie YES` adds a second one at the same time.
         private static func sample() -> [Event] {
             let calendar = Calendar.current
-            let now = Date.now
+            let now = sampleNow
+            let defaults = UserDefaults.standard
+            let first = now.addingTimeInterval(
+                defaults.object(forKey: "eventIn") == nil ? 18 * 60 : defaults.double(forKey: "eventIn"))
             func at(day: Int, _ hour: Int, _ minute: Int) -> Date {
                 let base = calendar.date(byAdding: .day, value: day, to: calendar.startOfDay(for: now)) ?? now
                 return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: base) ?? base
             }
-            func event(_ title: String, _ start: Date, _ about: String = "") -> Event {
+            func event(
+                _ title: String, _ start: Date, _ place: String? = nil, guests: [String] = [],
+                unnamed: Int = 0
+            ) -> Event {
                 Event(
-                    id: "\(title)@\(start.timeIntervalSince1970)", title: title, start: start,
-                    end: start.addingTimeInterval(1800), calendar: "Work", about: about)
+                    core: CalendarEvent(
+                        id: "\(title)@\(start.timeIntervalSince1970)", title: title, start: start,
+                        end: start.addingTimeInterval(1800), guests: guests, unnamedGuests: unnamed,
+                        place: place, hasCall: place != nil),
+                    calendar: "Work")
             }
-            return [
+            let crew = [
+                "Dana Okafor", "Priya Raman", "Luis Ortega", "Mei Tanaka", "Jonas Weber",
+                "Amara Diallo", "Tom Hale", "Sofia Marin",
+            ]
+            var events = [
                 event(
-                    "Order form review", now.addingTimeInterval(18 * 60),
-                    "Zoom, with Dana Okafor and 2 others"),
-                event("Hiring chat", now.addingTimeInterval(170 * 60), "Google Meet, with Priya Raman"),
+                    "Order form review", first, "Zoom",
+                    guests: ["Dana Okafor", "Priya Raman", "Luis Ortega"]),
+                event(
+                    "Hiring chat", first.addingTimeInterval(152 * 60), "Google Meet",
+                    guests: ["Priya Raman"]),
                 event("Bakery walk-through", at(day: 1, 10, 0)),
                 event("Email draft review", at(day: 1, 15, 30)),
                 event("Order form launch", at(day: 2, 9, 0)),
                 event("Week wrap-up", at(day: 3, 11, 0)),
             ]
+            if defaults.bool(forKey: "eventTie") {
+                events.insert(event("Design crit", first, "Google Meet", guests: crew), at: 1)
+            }
+            return events.sorted { $0.start < $1.start }
         }
     #endif
 }

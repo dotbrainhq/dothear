@@ -588,6 +588,7 @@ struct SummariesPane: View {
 struct PrivacyPane: View {
     @Environment(Skills.self) private var skills
     @Environment(Agenda.self) private var agenda
+    @Environment(EventNotes.self) private var notes
     @State private var sent: [ConnectionLog.Entry] = []
 
     var body: some View {
@@ -626,6 +627,7 @@ struct PrivacyPane: View {
             )
         }
         SettingsGroup(title: "Calendar") {
+            VStack(spacing: 0) {
             Toggle(isOn: Binding(get: { agenda.isShown }, set: { agenda.show($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Show my calendar on Home")
@@ -645,6 +647,9 @@ struct PrivacyPane: View {
             .tint(Tokens.ink)
             .disabled(agenda.access == .refused)
             .padding(12)
+            Rectangle().fill(Tokens.line).frame(height: 1)
+            whenAnEventStarts.padding(12)
+            }
             .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Tokens.line, lineWidth: 1))
             switch agenda.access {
@@ -704,6 +709,46 @@ struct PrivacyPane: View {
             }
         }
         .onAppear { sent = skills.connections.entries() }
+    }
+
+    /// What the row under the switch says for each choice. "Needs the calendar." when
+    /// no event is read.
+    private var whenAnEventStarts: some View {
+        @Bindable var notes = notes
+        let words =
+            if !agenda.isShown {
+                "Needs the calendar."
+            } else {
+                switch notes.choice {
+                case .ask:
+                    "A note offers to start the meeting. Nothing is heard until you press Start meeting."
+                case .byItself:
+                    "dotHear starts listening when a call app uses the microphone during the event. It never starts from the clock alone."
+                case .nothing:
+                    "No note. A meeting you start yourself still takes the event's name and guests."
+                }
+            }
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("When an event starts")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(agenda.isShown ? Tokens.ink : Tokens.ink3)
+                Text(words)
+                    .font(Tokens.small)
+                    .foregroundStyle(agenda.isShown ? Tokens.ink2 : Tokens.ink3)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Picker("When an event starts", selection: $notes.choice) {
+                Text("Ask me").tag(EventStartChoice.ask)
+                Text("Start by itself").tag(EventStartChoice.byItself)
+                Text("Do nothing").tag(EventStartChoice.nothing)
+            }
+            .labelsHidden()
+            .fixedSize()
+            .disabled(!agenda.isShown)
+        }
     }
 
     private var calendarSettings: some View {

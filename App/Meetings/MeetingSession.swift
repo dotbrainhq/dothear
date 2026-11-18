@@ -28,8 +28,14 @@ final class MeetingSession {
 
     private(set) var phase = Phase.idle
     /// The calendar event going on when a meeting starts, if the calendar is shown.
-    /// The meeting takes its name.
-    var eventTitle: () -> String? = { nil }
+    /// The meeting takes its name and its guests.
+    var event: () -> CalendarEvent? = { nil }
+    /// Told when listening has begun, with the event the meeting belongs to.
+    var onStarted: ((CalendarEvent?) -> Void)?
+    /// The event the person picked from a note, for the meeting about to start.
+    private var chosen: CalendarEvent?
+    /// The event to start a meeting for as soon as the one being saved is saved.
+    private var next: CalendarEvent?
     private(set) var meeting: Meeting?
     /// Seconds since the meeting started.
     private(set) var elapsed: TimeInterval = 0
@@ -129,8 +135,11 @@ final class MeetingSession {
 
     // MARK: Start and stop
 
-    func start() {
+    /// - Parameter event: The calendar event the person picked. Without one, the meeting
+    ///   belongs to whichever event is going on.
+    func start(for event: CalendarEvent? = nil) {
         guard phase == .idle else { return }
+        chosen = event
         outcome = nil
         phase = .starting
         library.showsLive = true
@@ -141,10 +150,18 @@ final class MeetingSession {
                 mic.stop()
                 tap.stop()
                 meeting = nil
+                chosen = nil
                 problem = .couldNotStart
                 phase = .idle
             }
         }
+    }
+
+    /// Saves the meeting being heard, then starts one for the event that just began.
+    func stopAndStart(for event: CalendarEvent) {
+        guard phase == .listening else { return }
+        next = event
+        stop()
     }
 
     func stop() {
@@ -170,6 +187,8 @@ final class MeetingSession {
     }
 
     private func listen() async throws {
+        let event = chosen ?? self.event()
+        chosen = nil
         guard await microphoneAllowed() else {
             problem = .microphoneOff
             phase = .idle
@@ -207,12 +226,15 @@ final class MeetingSession {
         themSink = sink
         let started = Date.now
         meeting = Meeting(
-            title: eventTitle() ?? Meeting.defaultTitle(source: callApp), started: started,
+            title: event?.title ?? Meeting.defaultTitle(source: callApp), started: started,
             source: callApp)
+        // Written once, here. The calendar is not read again for this meeting.
+        meeting?.attendees = event?.guests ?? []
         elapsed = 0
         savedURL = nil
         connectSystemAudio()
         phase = .listening
+        onStarted?(event)
 
         let ticking = Task {
             while !Task.isCancelled {
@@ -255,7 +277,10 @@ final class MeetingSession {
         levelFrame = 2
         themOffset = 0
         lastAutosave = .distantPast
-        guard var done = meeting else { return phase = .idle }
+        guard var done = meeting else {
+            next = nil
+            return phase = .idle
+        }
         meeting = nil
         done.duration = elapsed
         done.settle()
@@ -265,6 +290,13 @@ final class MeetingSession {
             save(done)
         }
         phase = .idle
+        startNext()
+    }
+
+    private func startNext() {
+        guard let event = next else { return }
+        next = nil
+        start(for: event)
     }
 
     private func save(_ meeting: Meeting) {

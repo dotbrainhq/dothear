@@ -11,6 +11,8 @@ struct TranscriptScroll<Header: View>: View {
     var nextMatch = 0
     /// True while the meeting is still running: new lines pull the view down.
     var follows = false
+    /// People the calendar said were invited, whose name is on no line yet.
+    var invited: [String] = []
     let setMarked: (Bool, TranscriptLine.ID) -> Void
     /// A name for one of their lines, or nil for Them; true to name every line still Them.
     let setName: (String?, TranscriptLine.ID, Bool) -> Void
@@ -43,7 +45,7 @@ struct TranscriptScroll<Header: View>: View {
                                 isFocused = true
                             },
                             setMarked: { setMarked($0, line.id) },
-                            names: names,
+                            names: names, invited: invited,
                             others: unnamed - (line.speaker == .them && line.name == nil ? 1 : 0),
                             setName: { setName($0, line.id, $1) }
                         )
@@ -118,6 +120,8 @@ private struct TranscriptRow: View {
     let setMarked: (Bool) -> Void
     /// The names already in this transcript.
     let names: [String]
+    /// Invited by the calendar and on no line yet: offered, never put on a line unasked.
+    let invited: [String]
     /// How many other lines are still Them.
     let others: Int
     let setName: (String?, Bool) -> Void
@@ -200,6 +204,13 @@ private struct TranscriptRow: View {
                 Menu("Speaker") {
                     ForEach(names, id: \.self) { name in
                         Toggle(name, isOn: said(by: name))
+                    }
+                    if !invited.isEmpty {
+                        Section("Invited") {
+                            ForEach(invited, id: \.self) { name in
+                                Button(name) { setName(name, false) }
+                            }
+                        }
                     }
                     Button("Someone else…") { isNaming = true }
                     Divider()
@@ -309,13 +320,13 @@ private struct NameField: View {
 extension TranscriptScroll where Header == EmptyView {
     init(
         lines: [TranscriptLine], marked: Set<TranscriptLine.ID>, query: String = "",
-        nextMatch: Int = 0, follows: Bool = false,
+        nextMatch: Int = 0, follows: Bool = false, invited: [String] = [],
         setMarked: @escaping (Bool, TranscriptLine.ID) -> Void,
         setName: @escaping (String?, TranscriptLine.ID, Bool) -> Void
     ) {
         self.init(
             lines: lines, marked: marked, query: query, nextMatch: nextMatch, follows: follows,
-            setMarked: setMarked, setName: setName
+            invited: invited, setMarked: setMarked, setName: setName
         ) { EmptyView() }
     }
 }

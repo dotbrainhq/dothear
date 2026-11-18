@@ -36,12 +36,14 @@ struct SettingsView: View {
 
     private var pane: SettingsPane { SettingsPane(rawValue: chosen) ?? .general }
 
-    /// `-settingsEnd YES` opens a pane scrolled to its last group, for a check of what is there.
-    private static var opensAtTheEnd: Bool {
+    /// `-settingsEnd YES` opens a pane scrolled to its last group, and `-settingsAt 0.5`
+    /// halfway down, for a check of what is there.
+    private static var opensAt: UnitPoint {
         #if DEBUG
-            UserDefaults.standard.bool(forKey: "settingsEnd")
+            if UserDefaults.standard.bool(forKey: "settingsEnd") { return .bottom }
+            return UnitPoint(x: 0.5, y: UserDefaults.standard.double(forKey: "settingsAt"))
         #else
-            false
+            .top
         #endif
     }
 
@@ -90,7 +92,7 @@ struct SettingsView: View {
                 .padding(EdgeInsets(top: 12, leading: 24, bottom: 24, trailing: 24))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .defaultScrollAnchor(Self.opensAtTheEnd ? .bottom : .top)
+            .defaultScrollAnchor(Self.opensAt)
             .modifier(NoEdgeBand())
             .background(Tokens.ground.ignoresSafeArea())
         }
