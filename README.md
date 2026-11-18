@@ -44,7 +44,7 @@ It listens to two things. Your microphone is labeled Me, and the sound your Mac 
 ### Summaries and action items
 
 - **Summary for each meeting:** what was said, plus the action items.
-- **You pick the engine:** a local model you can download, or your own agent command line tool, such as Claude Code, Codex, Cursor or OpenCode.
+- **You pick the engine:** Apple's on-device model on macOS 26, or your own agent command line tool: Claude Code or Codex.
 - **Personal data removal:** optional. It takes names, emails, phone numbers and card numbers out of the text before it goes to an agent tool.
 
 ### Notes for AI agents
@@ -56,10 +56,9 @@ It listens to two things. Your microphone is labeled Me, and the sound your Mac 
 
 - **First run:** one step per screen for the microphone, system audio and the speech model, and it ends with "Say something".
 - **Three permissions:** Microphone and System Audio Recording for meetings, and Accessibility the first time you dictate, so dotHear can paste.
-- **Speech model:** dotHear tells you the size and asks before it downloads. The download shows progress and can resume, and you can delete the model later.
+- **Speech model:** dotHear tells you the size and asks before it downloads. The download shows progress, and you can switch models or remove one in Settings.
 - **Languages:** English and 24 other European languages.
 - **Light and dark:** both appearances, with every control reachable from the keyboard.
-- **Updates:** they arrive inside the app.
 
 ## Questions and answers
 
@@ -77,7 +76,7 @@ Yes. It listens to the Mac's sound and not to one meeting app, so any call you c
 
 ### Which languages does it transcribe?
 
-English and 24 other European languages, through the Parakeet TDT v3 model. Asian languages, Arabic and Hindi aren't covered.
+English and 24 other European languages, through the Parakeet models. Asian languages, Arabic and Hindi aren't covered.
 
 ### Is it free?
 
@@ -86,7 +85,7 @@ Yes. dotHear is free and open source, and you don't need an account.
 ## How it's built
 
 - **Native:** Swift and SwiftUI.
-- **Speech:** the Parakeet TDT v3 model, run on the Mac through FluidAudio. It takes about 490 MB on disk.
+- **Speech:** Parakeet Ultra by default, about 630 MB on disk, or the smaller Parakeet TDT v3 at about 490 MB. Both run on the Mac through FluidAudio.
 - **Sound:** the microphone, plus a Core Audio process tap for what the Mac plays. That's why there's no audio driver to install.
 
 ## Build from source
@@ -106,6 +105,7 @@ You need an Apple Silicon Mac on macOS 14.4 or later, Xcode and XcodeGen.
 | `Packages/DotHearCore/` | Sound capture, speech and everything else with no interface. The tests live here. |
 | `CLI/` | The `dothear` command and its MCP server. |
 | `project.yml` | The XcodeGen file that creates the Xcode project. |
+| `scripts/` | The release script. |
 
 ## License
 
