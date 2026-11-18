@@ -101,6 +101,13 @@ public struct ModelStore: Sendable {
         try await CtcModels.download(variant: Self.wordModel)
     }
 
+    /// Removes the word model from disk. The word list itself is left alone.
+    public func deleteWordModel() throws {
+        let folder = CtcModels.defaultCacheDirectory(for: Self.wordModel)
+        guard FileManager.default.fileExists(atPath: folder.path) else { return }
+        try FileManager.default.removeItem(at: folder)
+    }
+
     /// Loads the model and the voice detector. Downloads first when something is missing.
     public func load(
         progress: @escaping @Sendable (Progress) -> Void = { _ in }

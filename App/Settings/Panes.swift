@@ -320,6 +320,8 @@ struct SpeechPane: View {
 
 struct WordsPane: View {
     @Environment(Library.self) private var library
+    @Environment(MeetingSession.self) private var session
+    @Environment(Questions.self) private var questions
     @State private var text = ""
     @State private var saved = ""
     @State private var hasWordModel = ModelStore().isWordModelDownloaded
@@ -378,6 +380,22 @@ struct WordsPane: View {
             } else if hasWordModel || ModelStore().isWordModelDownloaded {
                 SettingsNote(
                     "Downloaded, about \(ModelStore.approximateWordModelBytes / 1_000_000) MB on this Mac.")
+                // A running meeting may still be reading this model.
+                Button {
+                    questions.ask(
+                        "Remove the word model?",
+                        message:
+                            "This frees \(ModelStore.approximateWordModelBytes / 1_000_000) MB. Your word list stays, but it is not used until you download the model again.",
+                        action: "Remove"
+                    ) {
+                        try? ModelStore().deleteWordModel()
+                        hasWordModel = ModelStore().isWordModelDownloaded
+                    }
+                } label: {
+                    Labeled("Remove from this Mac", icon: "trash")
+                }
+                .buttonStyle(LineButtonStyle())
+                .disabled(session.meeting != nil)
             } else {
                 SettingsNote(
                     library.wordModel == .failed
