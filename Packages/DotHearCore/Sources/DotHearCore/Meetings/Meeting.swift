@@ -8,6 +8,9 @@ public struct Meeting: Sendable, Equatable {
     public var duration: TimeInterval
     /// The call app that held the microphone when the meeting started, when dotHear knows it.
     public var source: String?
+    /// The other people invited to the calendar event the meeting started in, by name.
+    /// Empty when there was no event or the calendar is not shown.
+    public var attendees: [String] = []
     public private(set) var lines: [TranscriptLine]
     public private(set) var marked: Set<TranscriptLine.ID>
     /// Lines the person named themselves. What they typed outlasts anything heard later.
@@ -89,6 +92,12 @@ public struct Meeting: Sendable, Equatable {
     public var names: [String] {
         var seen: Set<String> = []
         return lines.compactMap(\.name).filter { seen.insert($0).inserted }
+    }
+
+    /// The people invited whose name is on no line yet: more names to offer for a line.
+    public var invitedUnheard: [String] {
+        let heard = Set(names)
+        return attendees.filter { !heard.contains($0) }
     }
 
     /// How many of the other side's lines have no name, leaving out `id`.

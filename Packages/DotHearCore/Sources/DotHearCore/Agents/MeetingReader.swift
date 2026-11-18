@@ -12,6 +12,8 @@ public struct MeetingReader: Sendable {
         public var started: String
         public var duration: String
         public var source: String?
+        /// The other people invited to the meeting's calendar event. Left out when none.
+        public var attendees: [String]?
         public var hasSummary: Bool
         public var lines: Int
     }
@@ -35,6 +37,7 @@ public struct MeetingReader: Sendable {
         public var started: String
         public var duration: String
         public var source: String?
+        public var attendees: [String]?
         public var summary: String?
         public var summaryBy: String?
         public var actionItems: [Action]
@@ -175,7 +178,8 @@ public struct MeetingReader: Sendable {
         Listed(
             id: Self.id(of: saved.url), title: saved.meeting.title,
             started: stamp(saved.meeting.started), duration: Self.clock(saved.meeting.duration),
-            source: saved.meeting.source, hasSummary: saved.meeting.summary != nil,
+            source: saved.meeting.source,
+            attendees: saved.meeting.attendees.isEmpty ? nil : saved.meeting.attendees, hasSummary: saved.meeting.summary != nil,
             lines: saved.meeting.lines.count)
     }
 
@@ -184,6 +188,7 @@ public struct MeetingReader: Sendable {
         return Page(
             id: Self.id(of: saved.url), title: meeting.title, started: stamp(meeting.started),
             duration: Self.clock(meeting.duration), source: meeting.source,
+            attendees: meeting.attendees.isEmpty ? nil : meeting.attendees,
             summary: meeting.summary?.text, summaryBy: meeting.summary?.writer,
             actionItems: (meeting.summary?.actions ?? []).map {
                 Page.Action(text: $0.text, owner: $0.owner?.rawValue, done: $0.isDone)

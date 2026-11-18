@@ -8,6 +8,7 @@ import Foundation
 /// started: 2026-11-17T10:02:14+06:00
 /// duration: 31:04
 /// source: "Zoom"
+/// attendees: "Dana Okafor, Priya Raman"
 /// summary_by: "The local model"
 /// summary_template: "Supplier call"
 /// ---
@@ -43,6 +44,8 @@ public enum MeetingFile {
         text += "started: \(stamp(meeting.started))\n"
         text += "duration: \(clock(meeting.duration))\n"
         if let source = meeting.source { text += "source: \(quoted(source))\n" }
+        let attendees = Guests.row(meeting.attendees)
+        if !attendees.isEmpty { text += "attendees: \(quoted(attendees))\n" }
         if let summary = meeting.summary {
             text += "summary_by: \(quoted(summary.writer))\n"
             // Only there when the transcript left this Mac to be summarized.
@@ -110,6 +113,7 @@ public enum MeetingFile {
         var meeting = Meeting(
             title: title, started: started, duration: duration,
             source: fields["source"].map(unquoted), lines: lines, marked: Set(marked))
+        meeting.attendees = fields["attendees"].map { Guests.names(inRow: unquoted($0)) } ?? []
         let summaryText = SummaryText.normalized(summary.joined(separator: "\n"))
         if let writer = fields["summary_by"].map(unquoted), !summaryText.isEmpty {
             meeting.summary = MeetingSummary(

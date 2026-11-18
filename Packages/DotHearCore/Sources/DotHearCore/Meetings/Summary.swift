@@ -91,7 +91,7 @@ public struct Summarizer: Sendable {
         var texts: [String] = []
         var actions: [ActionItem] = []
         for part in parts {
-            let asked = Self.request(for: part, marked: meeting.marked)
+            let asked = Self.request(for: part, marked: meeting.marked, invited: meeting.attendees)
             if writer.isSmall {
                 texts.append(Self.prose(try await writer.write(rules: Self.summaryRules, text: asked)))
                 actions += Self.actions(in: try await writer.write(rules: Self.actionRules, text: asked))
@@ -119,7 +119,7 @@ public struct Summarizer: Sendable {
         var texts: [String] = []
         var actions: [ActionItem] = []
         for part in parts {
-            let asked = Self.request(for: part, marked: meeting.marked)
+            let asked = Self.request(for: part, marked: meeting.marked, invited: meeting.attendees)
             if writer.isSmall {
                 let answer = try await writer.write(rules: Self.templateRules(template), text: asked)
                 texts.append(SummaryText.shaped(answer, dropping: names, echoing: template.instructions))
@@ -278,9 +278,15 @@ public struct Summarizer: Sendable {
         return parts
     }
 
-    static func request(for lines: [TranscriptLine], marked: Set<TranscriptLine.ID>) -> String {
+    static func request(
+        for lines: [TranscriptLine], marked: Set<TranscriptLine.ID>, invited: [String] = []
+    ) -> String {
         let moments = lines.filter { marked.contains($0.id) }
         var text = ""
+        if !invited.isEmpty {
+            // Who the calendar said would be there. It helps name people; it proves nothing.
+            text += "Invited, besides Me: \(Guests.all(invited)). Not all of them may have spoken.\n\n"
+        }
         if !moments.isEmpty {
             text += "Marked as important:\n\(Meeting.plainText(moments))\n\n"
         }
