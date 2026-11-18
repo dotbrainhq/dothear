@@ -34,6 +34,7 @@ struct GeneralPane: View {
                 SettingsNote("The folder can be changed once this meeting has ended.")
             }
         }
+        AppearanceGroup()
         SettingsGroup(title: "Shortcuts", about: "These work from any app.") {
             VStack(spacing: 0) {
                 SettingsLine(title: "Start a meeting") { Kbd("⌃⌥M") }

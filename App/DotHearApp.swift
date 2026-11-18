@@ -16,6 +16,7 @@ struct DotHearApp: App {
     @State private var settingsQuestions = Questions()
 
     init() {
+        Appearance.chosen.apply()
         let library = Library()
         let session = MeetingSession(library: library)
         _library = State(initialValue: library)
@@ -204,7 +205,8 @@ private struct MeetingCommands: View {
 
     /// `-show panel` opens the panel in a window at launch and `-show settings` the Settings
     /// window (`-settingsPane privacy` picks the pane); `-rehearse 40` runs a meeting;
-    /// `-summarize YES` writes a summary of the open meeting; `-dark YES` draws dark mode.
+    /// `-summarize YES` writes a summary of the open meeting. (`-dark YES` is read by
+    /// `Appearance`, before any window is drawn.)
     private struct DebugOpening: ViewModifier {
         let session: MeetingSession
         let dictation: DictationSession
@@ -216,9 +218,6 @@ private struct MeetingCommands: View {
 
         func body(content: Content) -> some View {
             content.task {
-                if UserDefaults.standard.bool(forKey: "dark") {
-                    NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
-                }
                 let shown = UserDefaults.standard.string(forKey: "show") ?? ""
                 if shown.contains("panel") { openWindow(id: "panel-check") }
                 if shown.contains("about") { openWindow(id: "about") }
