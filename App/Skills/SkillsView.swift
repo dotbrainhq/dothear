@@ -169,7 +169,7 @@ private struct SkillPage: View {
                     GridRow {
                         label("Shortcut")
                         HStack(spacing: 6) {
-                            Kbd(DictationSession.keys)
+                            Kbd(DictationShortcut.shared.label)
                             Text("The one shortcut picks this skill in those apps")
                                 .font(Tokens.small).foregroundStyle(Tokens.ink2)
                         }

@@ -48,6 +48,7 @@ struct DictationPill: View {
         case .pasted: .done("Pasted")
         case .copied: .done("Copied")
         case .nothingHeard: .quiet("Nothing heard")
+        case .stopped: .quiet("Stopped")
         case .cannotListen: .blocked
         }
     }
@@ -57,12 +58,14 @@ struct DictationPill: View {
             switch session.phase {
             case .idle, .listening(locked: false):
                 Text("Release")
-                Kbd(DictationSession.keys)
+                Kbd(session.keys)
                 Text(session.canPaste ? "to paste" : "to copy")
             case .listening(locked: true):
                 Text("Press")
-                Kbd(DictationSession.keys)
-                Text(session.canPaste ? "to paste" : "to copy")
+                Kbd(session.keys)
+                Text(session.canPaste ? "to paste," : "to copy,")
+                Kbd("Esc")
+                Text("to stop")
             case .writing:
                 Text(session.sentTo.map { "Sent to \($0)" } ?? "On this Mac")
             case .pasted:
@@ -75,9 +78,11 @@ struct DictationPill: View {
             case .copied:
                 Text("Paste with")
                 Kbd("⌘V")
+            case .stopped:
+                Text("Nothing was pasted")
             case .nothingHeard:
                 Text("Hold")
-                Kbd(DictationSession.keys)
+                Kbd(session.keys)
                 Text("while you speak")
             case .cannotListen(let reason):
                 Text(reason)
@@ -94,6 +99,7 @@ struct DictationPill: View {
         case .pasted: "Pasted"
         case .copied: "Copied. Paste with Command V."
         case .nothingHeard: "Nothing heard"
+        case .stopped: "Stopped. Nothing was pasted."
         case .cannotListen(let reason): reason
         }
     }

@@ -37,7 +37,8 @@ struct Kbd: View {
             .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 4))
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Tokens.line, lineWidth: 1))
             .accessibilityLabel(
-                keys.replacing("⌃", with: "Control ").replacing("⌥", with: "Option "))
+                keys.replacing("⌃", with: "Control ").replacing("⌥", with: "Option ")
+                    .replacing("⇧", with: "Shift ").replacing("⌘", with: "Command "))
     }
 }
 

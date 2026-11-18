@@ -4,8 +4,32 @@ import Carbon.HIToolbox
 final class HotKeys {
     static let shared = HotKeys()
 
+    /// A shortcut that can be given back, so its keys go to other apps again.
+    final class Hold {
+        fileprivate let number: UInt32
+        private var reference: EventHotKeyRef?
+
+        fileprivate init(number: UInt32, reference: EventHotKeyRef?) {
+            self.number = number
+            self.reference = reference
+        }
+
+        func drop() {
+            guard let reference else { return }
+            UnregisterEventHotKey(reference)
+            self.reference = nil
+            HotKeys.shared.forget(number)
+        }
+    }
+
     private var actions: [UInt32: () -> Void] = [:]
     private var releases: [UInt32: () -> Void] = [:]
+    private var presses: [UInt32: (key: Int, modifiers: Int)] = [:]
+    private var last: UInt32 = 0
+
+    /// While set, a pressed shortcut is handed here and does nothing else: Settings is
+    /// waiting for new keys and needs to know which of dotHear's own were pressed.
+    var whilePaused: ((_ key: Int, _ modifiers: Int) -> Void)?
 
     private init() {
         var kinds = [kEventHotKeyPressed, kEventHotKeyReleased].map {
@@ -20,18 +44,38 @@ final class HotKeys {
         key: Int, modifiers: Int, perform action: @escaping () -> Void,
         released: (() -> Void)? = nil
     ) -> Bool {
-        let number = UInt32(actions.count + 1)
+        hold(key: key, modifiers: modifiers, perform: action, released: released) != nil
+    }
+
+    /// - Returns: Nil when another app already holds the shortcut.
+    func hold(
+        key: Int, modifiers: Int, perform action: @escaping () -> Void,
+        released: (() -> Void)? = nil
+    ) -> Hold? {
+        last += 1
+        let number = last
         var reference: EventHotKeyRef?
         let status = RegisterEventHotKey(
             UInt32(key), UInt32(modifiers), EventHotKeyID(signature: 0x6474_4872, id: number),
             GetApplicationEventTarget(), 0, &reference)
-        guard status == noErr else { return false }
+        guard status == noErr else { return nil }
         actions[number] = action
         releases[number] = released
-        return true
+        presses[number] = (key, modifiers)
+        return Hold(number: number, reference: reference)
+    }
+
+    private func forget(_ number: UInt32) {
+        actions[number] = nil
+        releases[number] = nil
+        presses[number] = nil
     }
 
     fileprivate func run(_ number: UInt32, released: Bool) {
+        if let whilePaused {
+            if !released, let press = presses[number] { whilePaused(press.key, press.modifiers) }
+            return
+        }
         (released ? releases : actions)[number]?()
     }
 }

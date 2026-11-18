@@ -40,10 +40,13 @@ struct GeneralPane: View {
                 SettingsLine(title: "Mark a moment", about: "While a meeting is being heard.") {
                     Kbd("⌃⌥K")
                 }
+                DictateLine()
                 SettingsLine(
-                    title: "Dictate", about: "Hold to talk, or tap to keep listening."
-                ) { Kbd(DictationSession.keys) }
+                    title: "Stop without pasting",
+                    about: "While you dictate. The words are thrown away."
+                ) { Kbd("Esc") }
             }
+            ShortcutTrial()
         }
         SpeakerNamesGroup()
         if updates.isOffered { UpdatesGroup() }

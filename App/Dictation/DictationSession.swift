@@ -4,8 +4,9 @@ import Carbon.HIToolbox
 import DotHearCore
 import SwiftUI
 
-/// Dictation from any app: hold ⌃⌥Space and speak, let go, and the words are pasted
-/// where the caret is. A short press keeps it listening until the next press.
+/// Dictation from any app: hold the shortcut and speak, let go, and the words are pasted
+/// where the caret is. A short press keeps it listening until the next press, and Esc
+/// stops it with nothing pasted.
 @Observable
 final class DictationSession {
     enum Phase: Equatable {
@@ -17,10 +18,11 @@ final class DictationSession {
         /// dotHear may not paste yet, so the words wait on the clipboard.
         case copied
         case nothingHeard
+        /// Stopped with Esc: the words were thrown away.
+        case stopped
         case cannotListen(String)
     }
 
-    static let keys = "⌃⌥Space"
     static let barCount = 6
     /// A press shorter than this is a tap, which locks listening on.
     private static let tap: Duration = .milliseconds(350)
@@ -52,20 +54,29 @@ final class DictationSession {
     private var limit: Task<Void, Never>?
     private var leaving: Task<Void, Never>?
     private var pressedAt = ContinuousClock.now
+    /// Esc is dotHear's only while a dictation is being heard.
+    private var escape: HotKeys.Hold?
     private var transcriber: (words: [String], made: any Transcriber)?
     #if DEBUG
         private var writesTo: URL?
+        /// `-dictateOnShortcut YES`: the audio file stands in for the microphone, and the
+        /// real shortcut starts and ends the dictation.
+        private var fed: [Float]?
     #endif
 
     init(meetings: MeetingSession, library: Library, skills: Skills) {
         self.meetings = meetings
         self.library = library
         self.skills = skills
-        HotKeys.shared.on(
-            key: kVK_Space, modifiers: controlKey | optionKey,
-            perform: { [weak self] in self?.pressed() },
-            released: { [weak self] in self?.released() })
+        let shortcut = DictationShortcut.shared
+        shortcut.pressed = { [weak self] in self?.pressed() }
+        shortcut.released = { [weak self] in self?.released() }
+        shortcut.abandoned = { [weak self] in self?.abandon() }
+        shortcut.install()
     }
+
+    /// The keys that start a dictation right now, as drawn on a key.
+    var keys: String { DictationShortcut.shared.label }
 
     var canPaste: Bool { Paster.canPaste }
 
@@ -89,11 +100,35 @@ final class DictationSession {
         }
     }
 
+    /// A single key was joined by another, so the press was for typing.
+    private func abandon() {
+        guard phase == .listening(locked: false), !isTest else { return }
+        discard()
+        phase = .idle
+        overlay.hide()
+    }
+
+    /// Esc: stops listening and pastes nothing.
+    private func stop() {
+        guard case .listening = phase, !isTest else { return }
+        discard()
+        show(.stopped, for: .seconds(2))
+    }
+
+    private func discard() {
+        limit?.cancel()
+        escape?.drop()
+        escape = nil
+        mic?.stop()
+        mic = nil
+        samples = []
+    }
+
     // MARK: Listening
 
     private func begin() {
         leaving?.cancel()
-        if let reason = capture() {
+        if !isFed, let reason = capture() {
             return show(.cannotListen(reason), for: .seconds(4))
         }
         // The pill never becomes the front app, so this is the app being typed in.
@@ -103,6 +138,9 @@ final class DictationSession {
         pressedAt = .now
         phase = .listening(locked: false)
         overlay.show(self)
+        escape = HotKeys.shared.hold(key: kVK_Escape, modifiers: 0) { [weak self] in
+            self?.stop()
+        }
         limit = Task {
             try? await Task.sleep(for: Self.longest)
             if !Task.isCancelled { finish() }
@@ -140,10 +178,15 @@ final class DictationSession {
     private func finish() {
         guard case .listening = phase else { return }
         limit?.cancel()
+        escape?.drop()
+        escape = nil
         phase = .writing
         mic?.stop()
         mic = nil
         Task {
+            #if DEBUG
+                if let fed { return await write(fed) }
+            #endif
             // The stream ends once the microphone stops, so every sample is in.
             await hearing?.value
             await write(samples)
@@ -151,7 +194,27 @@ final class DictationSession {
         }
     }
 
+    private var isFed: Bool {
+        #if DEBUG
+            fed != nil
+        #else
+            false
+        #endif
+    }
+
     private func write(_ samples: [Float]) async {
+        #if DEBUG
+            let started = ContinuousClock.now
+            defer {
+                // How long the words took after the key was let go, beside the text file.
+                if let writesTo {
+                    let took = (ContinuousClock.now - started) / .milliseconds(1)
+                    try? "\(Int(took)) ms for \(samples.count / 16_000) s of audio\n".write(
+                        to: writesTo.appendingPathExtension("timing"), atomically: true,
+                        encoding: .utf8)
+                }
+            }
+        #endif
         guard let said = await words(in: samples) else {
             return show(.cannotListen("The speech model is missing"), for: .seconds(4))
         }
@@ -260,6 +323,7 @@ final class DictationSession {
             if UserDefaults.standard.bool(forKey: "dictateNeedsAccess") { return }
         #endif
         if Paster.canPaste { needsPasteAccess = false }
+        DictationShortcut.shared.lookAgain()
     }
 
     #if DEBUG
@@ -276,6 +340,10 @@ final class DictationSession {
             if defaults.bool(forKey: "dictateNeedsAccess") { needsPasteAccess = true }
             // `-dictateApp Slack` pretends that app is being typed in.
             skill = skills.skill(appName: defaults.string(forKey: "dictateApp"), bundleID: nil)
+            if defaults.bool(forKey: "dictateOnShortcut") {
+                fed = heard
+                return
+            }
             Task {
                 try? await Task.sleep(for: .seconds(2))
                 phase = .listening(locked: defaults.bool(forKey: "dictateLocked"))

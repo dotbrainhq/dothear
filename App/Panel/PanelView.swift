@@ -195,7 +195,7 @@ struct PanelView: View {
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 5) {
                 Text("Hold")
-                Kbd(DictationSession.keys)
+                Kbd(DictationShortcut.shared.label)
                 Text("in any app and speak")
                 Spacer(minLength: 0)
             }
