@@ -44,7 +44,7 @@ It listens to two things. Your microphone is labeled Me, and the sound your Mac 
 ### Summaries and action items
 
 - **Summary for each meeting:** what was said, plus the action items.
-- **You pick the engine:** Apple's on-device model on macOS 26, or your own agent command line tool: Claude Code, Codex, Cursor, GitHub Copilot, Droid, Qwen Code or Pi.
+- **You pick the engine:** Apple's on-device model on macOS 26, or your own agent command line tool: Claude Code, Codex, GitHub Copilot, Droid, Qwen Code or Pi.
 - **Personal data removal:** optional. It takes names, emails, phone numbers and card numbers out of the text before it goes to an agent tool.
 
 ### Notes for AI agents

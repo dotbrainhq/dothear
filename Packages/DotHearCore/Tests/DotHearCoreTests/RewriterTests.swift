@@ -97,7 +97,6 @@ struct RewriterTests {
 
     @Test func theReadOnlyToolsNeverGetAPermission() async throws {
         let expected: [(AgentCLI.Kind, [String])] = [
-            (.cursor, ["-p", "--mode", "ask"]),
             (.droid, ["exec", "--only-tools", "Read"]),
             (.qwen, ["--approval-mode", "plan", "shell,write,edit", "--safe-mode"]),
         ]
@@ -114,14 +113,7 @@ struct RewriterTests {
             #expect(said.contains("No sign-off."))
             #expect(process.input?.hasSuffix("um thanks for waiting") == true)
         }
-        #expect(AgentCLI.Kind.allCases.filter(\.canReadFiles) == [.cursor, .droid, .qwen])
-    }
-
-    @Test func cursorIsLookedForByItsOwnCommandName() async {
-        let locator = AgentLocator(
-            folders: ["/a"], isExecutable: { $0 == "/a/cursor-agent" },
-            process: FakeProcess(ProcessOutcome(exitCode: 1, output: "")))
-        #expect(await locator.find(.cursor)?.path == "/a/cursor-agent")
+        #expect(AgentCLI.Kind.allCases.filter(\.canReadFiles) == [.droid, .qwen])
     }
 
     @Test func aFailedOrSilentAgentThrows() async {
@@ -202,7 +194,7 @@ struct AgentLocatorTests {
             folders: ["/a"],
             isExecutable: { ["/a/claude", "/n/bin/pi", "/n/bin/copilot"].contains($0) }, process: shell)
         #expect(await locator.findAll().map(\.kind) == [.claude, .copilot, .pi])
-        #expect(AgentCLI.Kind.allCases.count == 7)
+        #expect(AgentCLI.Kind.allCases.count == 6)
         // Asked once, and only about the tools the folders did not have.
         let question = shell.arguments.last ?? ""
         #expect(question.contains("command -v pi") && question.contains("command -v copilot"))

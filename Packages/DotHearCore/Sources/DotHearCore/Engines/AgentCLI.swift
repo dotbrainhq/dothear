@@ -4,13 +4,12 @@ import Foundation
 /// it; the login stays the tool's own, and no key is ever asked for.
 public struct AgentCLI: Sendable, Equatable {
     public enum Kind: String, Sendable, CaseIterable {
-        case claude, codex, cursor, copilot, droid, qwen, pi
+        case claude, codex, copilot, droid, qwen, pi
 
         public var displayName: String {
             switch self {
             case .claude: "Claude Code"
             case .codex: "Codex"
-            case .cursor: "Cursor"
             case .copilot: "GitHub Copilot"
             case .droid: "Droid"
             case .qwen: "Qwen Code"
@@ -24,20 +23,19 @@ public struct AgentCLI: Sendable, Equatable {
             switch self {
             case .claude: "Anthropic"
             case .codex: "OpenAI"
-            case .cursor: "Cursor"
             case .copilot: "GitHub"
             case .droid: "Factory"
             case .qwen, .pi: "your \(displayName) provider"
             }
         }
 
-        var command: String { self == .cursor ? "cursor-agent" : rawValue }
+        var command: String { rawValue }
 
         /// Whether the tool can still open files on this Mac while it writes. It can never
         /// change one or run a command.
         public var canReadFiles: Bool {
             switch self {
-            case .cursor, .droid, .qwen: true
+            case .droid, .qwen: true
             case .claude, .codex, .copilot, .pi: false
             }
         }

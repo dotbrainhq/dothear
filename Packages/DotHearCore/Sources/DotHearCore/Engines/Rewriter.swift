@@ -70,10 +70,6 @@ public struct Rewriter: Writing {
                 ["exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color", "never"]
                 + Self.codexAlone.flatMap { ["-c", $0] } + ["-o", answerFile.path, "-"]
             input = "\(rules)\n\nSpeech:\n\(text)"
-        case .cursor:
-            // Ask mode: it can read, and cannot edit a file or run a command.
-            arguments = ["-p", "--output-format", "text", "--mode", "ask"]
-            input = "\(rules)\n\nSpeech:\n\(text)"
         case .droid:
             // No `--auto`, so Droid stays read-only, and reading is the one tool left.
             arguments = [

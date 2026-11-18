@@ -499,7 +499,7 @@ struct SummariesPane: View {
             }
             if skills.agents.isEmpty {
                 SettingsNote(
-                    "dotHear also looks for Claude Code, Codex, Cursor, GitHub Copilot, Droid, Qwen Code and Pi. None of them is on this Mac."
+                    "dotHear also looks for Claude Code, Codex, GitHub Copilot, Droid, Qwen Code and Pi. None of them is on this Mac."
                 )
             }
 
