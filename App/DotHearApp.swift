@@ -8,6 +8,9 @@ struct DotHearApp: App {
     @State private var skills: Skills
     @State private var agenda: Agenda
     @State private var updates: Updates
+    /// One per window that asks: a question is drawn in the window it belongs to.
+    @State private var questions = Questions()
+    @State private var settingsQuestions = Questions()
 
     init() {
         let library = Library()
@@ -33,7 +36,7 @@ struct DotHearApp: App {
 
     var body: some Scene {
         Window("dotHear", id: "main") {
-            MainView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates))
+            MainView().modifier(AsksQuestions(questions: questions)).modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates))
                 #if DEBUG
                     .modifier(
                         DebugOpening(
@@ -45,7 +48,7 @@ struct DotHearApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) { AboutCommand() }
             CommandGroup(replacing: .newItem) {
-                MeetingCommands(library: library, session: session)
+                MeetingCommands(library: library, session: session, questions: questions)
             }
             #if DEBUG
                 CommandMenu("Debug") { ListeningCheckCommand() }
@@ -57,7 +60,7 @@ struct DotHearApp: App {
         } label: {
             // The lit sign and the running time, so listening shows from any app.
             if session.meeting != nil {
-                Image("MenuBarListening2")
+                Image("MenuBarListening\(session.levelFrame)")
                 Text(session.clock).monospacedDigit()
             } else {
                 Image("MenuBarIdle").accessibilityLabel("dotHear")
@@ -73,6 +76,7 @@ struct DotHearApp: App {
 
         Settings {
             SettingsView()
+                .modifier(AsksQuestions(questions: settingsQuestions))
                 .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates))
         }
 
@@ -123,6 +127,7 @@ private struct Shared: ViewModifier {
 private struct MeetingCommands: View {
     let library: Library
     let session: MeetingSession
+    let questions: Questions
     @Environment(\.openWindow) private var openWindow
     @AppStorage(FirstRunModel.doneKey) private var isSetUp = false
 
@@ -152,7 +157,11 @@ private struct MeetingCommands: View {
         Button("Choose meetings folder…") { library.chooseFolder() }
             .disabled(session.meeting != nil)
         Button("Show meetings folder") { library.showFolder() }
-        Button("Edit word list…") { library.editWords() }
+        Button("Edit word list…") {
+            // The question about the word model is asked in the main window.
+            if library.needsWordModel { openWindow(id: "main") }
+            library.editWords(asking: questions)
+        }
     }
 }
 

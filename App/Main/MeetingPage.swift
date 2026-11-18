@@ -14,7 +14,7 @@ struct MeetingPage: View {
     @State private var query = ""
     @State private var isSearching = false
     @State private var nextMatch = 0
-    @State private var isAskingToDelete = false
+    @Environment(Questions.self) private var questions
     @FocusState private var isNaming: Bool
 
     private var meeting: Meeting { saved.meeting }
@@ -50,7 +50,14 @@ struct MeetingPage: View {
             Divider().overlay(Tokens.line)
             HStack {
                 Spacer()
-                Button("Delete meeting") { isAskingToDelete = true }
+                Button("Delete meeting") {
+                    questions.ask(
+                        "Move “\(meeting.title)” to the Trash?",
+                        message:
+                            "The file \(saved.url.lastPathComponent) goes to the Trash. You can put it back from there.",
+                        action: "Move to Trash"
+                    ) { library.moveToTrash(saved) }
+                }
                     .buttonStyle(LineButtonStyle())
             }
             .padding(.horizontal, Tokens.pageSide)
@@ -80,14 +87,6 @@ struct MeetingPage: View {
                 query = ""
                 isSearching = false
             }
-        }
-        .confirmationDialog(
-            "Move “\(meeting.title)” to the Trash?", isPresented: $isAskingToDelete
-        ) {
-            Button("Move to Trash") { library.moveToTrash(saved) }
-            Button("Keep it", role: .cancel) {}
-        } message: {
-            Text("The file \(saved.url.lastPathComponent) goes to the Trash. You can put it back from there.")
         }
     }
 

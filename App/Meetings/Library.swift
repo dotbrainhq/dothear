@@ -188,18 +188,24 @@ final class Library {
 
     /// Opens the word list in the person's own text editor. The first time, it asks before
     /// fetching the model that does the checking: dotHear downloads nothing unasked.
-    func editWords() {
-        if !ModelStore().isWordModelDownloaded, wordModel != .downloading {
-            let megabytes = ModelStore.approximateWordModelBytes / 1_000_000
-            let alert = NSAlert()
-            alert.messageText = "Download the word model?"
-            alert.informativeText =
-                "dotHear checks your word list with a second, smaller model. It is about \(megabytes) MB, downloads once, and runs on this Mac only."
-            alert.addButton(withTitle: "Download")
-            alert.addButton(withTitle: "Not now")
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
+    func editWords(asking questions: Questions) {
+        guard needsWordModel else { return openWords() }
+        let megabytes = ModelStore.approximateWordModelBytes / 1_000_000
+        questions.ask(
+            "Download the word model?",
+            message:
+                "dotHear checks your word list with a second, smaller model. It is about \(megabytes) MB, downloads once, and runs on this Mac only.",
+            action: "Download", cancel: "Not now"
+        ) { [self] in
             downloadWordModel()
+            openWords()
         }
+    }
+
+    /// True until the model that checks the word list is here or on its way.
+    var needsWordModel: Bool { !ModelStore().isWordModelDownloaded && wordModel != .downloading }
+
+    private func openWords() {
         do {
             if !FileManager.default.fileExists(atPath: wordsFile.path) {
                 try FileManager.default.createDirectory(

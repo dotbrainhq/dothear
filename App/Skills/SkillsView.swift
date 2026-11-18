@@ -121,7 +121,7 @@ private struct SkillPage: View {
     @AppStorage(SettingsPane.key) private var settingsPane = SettingsPane.general.rawValue
     @Environment(DictationSession.self) private var dictation
     @State private var draft: String
-    @State private var isAskingToDelete = false
+    @Environment(Questions.self) private var questions
 
     init(skill: Skill) {
         self.skill = skill
@@ -144,14 +144,6 @@ private struct SkillPage: View {
             var changed = skill
             changed.instructions = trimmedDraft
             skills.save(changed)
-        }
-        .confirmationDialog(
-            "Move “\(skill.name)” to the Trash?", isPresented: $isAskingToDelete
-        ) {
-            Button("Move to Trash") { skills.moveToTrash(skill) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The file \(skill.id) goes to the Trash. You can put it back from there.")
         }
     }
 
@@ -205,7 +197,14 @@ private struct SkillPage: View {
                         .font(Tokens.small)
                         .foregroundStyle(Tokens.ink2)
                         Spacer()
-                        Button("Delete skill") { isAskingToDelete = true }
+                        Button("Delete skill") {
+                            questions.ask(
+                                "Move “\(skill.name)” to the Trash?",
+                                message:
+                                    "The file \(skill.id) goes to the Trash. You can put it back from there.",
+                                action: "Move to Trash"
+                            ) { skills.moveToTrash(skill) }
+                        }
                             .buttonStyle(LineButtonStyle())
                     }
                     .padding(.top, 28)
