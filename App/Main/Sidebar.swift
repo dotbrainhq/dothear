@@ -2,14 +2,17 @@ import DotHearCore
 import SwiftUI
 
 /// The left side of the main window. The same rows in the same order on every page:
-/// the sign and the one button that starts or stops a meeting, the search, the three
+/// the sign and the one button that starts or stops a meeting, the search, the
 /// sections, the newest meetings, and where the words go.
 struct Sidebar: View {
     @Environment(MeetingSession.self) private var session
     @Environment(Library.self) private var library
     @Environment(Skills.self) private var skills
+    @Environment(Ask.self) private var ask
 
-    private var nav: Navigator { Navigator(library: library, skills: skills, session: session) }
+    private var nav: Navigator {
+        Navigator(library: library, skills: skills, session: session, ask: ask)
+    }
 
     var body: some View {
         @Bindable var library = library
@@ -65,13 +68,22 @@ struct Sidebar: View {
             .help("Every meeting (⌘2)")
 
             Button {
+                nav.showAsk()
+            } label: {
+                SideLabel("Ask", icon: "bubble.left")
+            }
+            .buttonStyle(SideRowStyle(selected: page.isAsk))
+            .keyboardShortcut("3", modifiers: .command)
+            .help("Ask about your meetings (⌘3)")
+
+            Button {
                 nav.showSkills()
             } label: {
                 SideLabel("Skills", icon: "pencil")
             }
             .buttonStyle(SideRowStyle(selected: page.isSkills))
-            .keyboardShortcut("3", modifiers: .command)
-            .help("Skills (⌘3)")
+            .keyboardShortcut("4", modifiers: .command)
+            .help("Skills (⌘4)")
 
             Button {
                 nav.showTemplates()
@@ -79,8 +91,8 @@ struct Sidebar: View {
                 SideLabel("Templates", icon: "doc.text")
             }
             .buttonStyle(SideRowStyle(selected: page.isTemplates))
-            .keyboardShortcut("4", modifiers: .command)
-            .help("Templates (⌘4)")
+            .keyboardShortcut("5", modifiers: .command)
+            .help("Templates (⌘5)")
         }
     }
 
@@ -144,6 +156,10 @@ struct Sidebar: View {
 extension Navigator.Page {
     fileprivate var isHome: Bool {
         if case .home = self { true } else { false }
+    }
+
+    fileprivate var isAsk: Bool {
+        if case .ask = self { true } else { false }
     }
 
     fileprivate var isSkills: Bool {

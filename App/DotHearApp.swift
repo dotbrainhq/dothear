@@ -8,6 +8,8 @@ struct DotHearApp: App {
     @State private var skills: Skills
     @State private var agenda: Agenda
     @State private var updates: Updates
+    /// The chat on the Ask page. It is kept as long as dotHear runs, and no longer.
+    @State private var ask = Ask()
     /// One per window that asks: a question is drawn in the window it belongs to.
     @State private var questions = Questions()
     @State private var settingsQuestions = Questions()
@@ -36,11 +38,12 @@ struct DotHearApp: App {
 
     var body: some Scene {
         Window("dotHear", id: "main") {
-            MainView().modifier(AsksQuestions(questions: questions)).modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates))
+            MainView().modifier(AsksQuestions(questions: questions)).modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates, ask: ask))
                 #if DEBUG
                     .modifier(
                         DebugOpening(
-                            session: session, dictation: dictation, library: library, skills: skills))
+                            session: session, dictation: dictation, library: library, skills: skills,
+                            ask: ask))
                 #endif
         }
         .windowStyle(.hiddenTitleBar)
@@ -56,7 +59,7 @@ struct DotHearApp: App {
         }
 
         MenuBarExtra {
-            PanelView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates))
+            PanelView().modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates, ask: ask))
         } label: {
             // The lit sign and the running time, so listening shows from any app.
             if session.meeting != nil {
@@ -77,7 +80,7 @@ struct DotHearApp: App {
         Settings {
             SettingsView()
                 .modifier(AsksQuestions(questions: settingsQuestions))
-                .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates))
+                .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates, ask: ask))
         }
 
         #if DEBUG
@@ -87,7 +90,7 @@ struct DotHearApp: App {
             // The panel in a window, so it can be looked at without the menu bar.
             Window("Panel check", id: "panel-check") {
                 PanelView()
-                    .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates))
+                    .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, updates: updates, ask: ask))
             }
             .windowResizability(.contentSize)
         #endif
@@ -103,9 +106,11 @@ private struct Shared: ViewModifier {
     let skills: Skills
     let agenda: Agenda
     let updates: Updates
+    let ask: Ask
 
     func body(content: Content) -> some View {
         content
+            .environment(ask)
             .environment(agenda)
             .environment(updates)
             .environment(library)
@@ -183,6 +188,7 @@ private struct MeetingCommands: View {
         let dictation: DictationSession
         let library: Library
         let skills: Skills
+        let ask: Ask
         @Environment(\.openWindow) private var openWindow
         @Environment(\.openSettings) private var openSettings
 
@@ -215,6 +221,22 @@ private struct MeetingCommands: View {
                         library.summarize(
                             url, with: writer,
                             template: picked.map(skills.templates.template) ?? skills.templates.every)
+                    }
+                }
+                // `-show ask` opens the Ask page; `-askOnly YES` looks in the newest meeting
+                // alone; `-ask "<question>"` asks it, or with `-askTrouble <kind>` draws that
+                // trouble instead.
+                let question = UserDefaults.standard.string(forKey: "ask")
+                if shown == "ask" || question != nil { ask.isShown = true }
+                if UserDefaults.standard.bool(forKey: "askOnly") { ask.scope = library.selection }
+                if let question {
+                    if let kind = UserDefaults.standard.string(forKey: "askTrouble") {
+                        ask.rehearse(question, trouble: kind)
+                    } else {
+                        for _ in 0..<20 where skills.writer != .none && skills.rewriter == nil {
+                            try? await Task.sleep(for: .milliseconds(250))
+                        }
+                        ask.ask(question, in: library, with: skills)
                     }
                 }
                 library.rehearseSummaryTrouble()

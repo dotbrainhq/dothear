@@ -7,6 +7,7 @@ struct MeetingPage: View {
     let saved: MeetingStore.Saved
     @Environment(Library.self) private var library
     @Environment(Skills.self) private var skills
+    @Environment(Ask.self) private var ask
     @Environment(\.openSettings) private var openSettings
     @AppStorage(SettingsPane.key) private var settingsPane = SettingsPane.general.rawValue
     @State private var showsSummary = false
@@ -14,6 +15,7 @@ struct MeetingPage: View {
     @State private var query = ""
     @State private var isSearching = false
     @State private var nextMatch = 0
+    @State private var headWidth: CGFloat = 0
     /// The template picked on this page. Nil until the person picks: then it is the one
     /// the summary was written with, or the one for every meeting.
     @State private var pickedTemplate: String?
@@ -24,9 +26,14 @@ struct MeetingPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            BackLink("Meetings", help: "Back to all meetings (⌘[)") {
-                library.isReading = false
-                library.showsAll = true
+            if ask.isShown {
+                // Opened from an answer: the way back is the chat it came from.
+                BackLink("Ask", help: "Back to Ask (⌘[)") { library.isReading = false }
+            } else {
+                BackLink("Meetings", help: "Back to all meetings (⌘[)") {
+                    library.isReading = false
+                    library.showsAll = true
+                }
             }
             head
             Divider().overlay(Tokens.line)
@@ -143,15 +150,29 @@ struct MeetingPage: View {
                     ) { nextMatch += 1 }
                 }
                 Spacer(minLength: 0)
+                Button {
+                    ask.scope = saved.url
+                    ask.isShown = true
+                    library.isReading = false
+                } label: {
+                    if searchIsOpen {
+                        Image(systemName: "bubble.left")
+                    } else {
+                        Labeled("Ask about this meeting", icon: "bubble.left")
+                    }
+                }
+                .buttonStyle(LineButtonStyle())
+                .help("Ask about this meeting")
+                .accessibilityLabel("Ask about this meeting")
                 if showsSummary, let summary = meeting.summary {
                     CopyButton(words: "Copy summary") { summary.plainText }
                 } else if !showsSummary {
                     CopyButton(words: "Copy transcript") { Meeting.plainText(meeting.lines) }
                 }
-                // While the search is open these two keep their place and give up their
-                // words, so the row never has to truncate anything.
+                // While the search is open, or the window is narrow, these two keep their
+                // place and give up their words, so the row never has to truncate anything.
                 Button(action: export) {
-                    if searchIsOpen {
+                    if isTight {
                         Image(systemName: "square.and.arrow.up")
                     } else {
                         Labeled("Export…", icon: "square.and.arrow.up")
@@ -163,7 +184,7 @@ struct MeetingPage: View {
                 Button {
                     NSWorkspace.shared.activateFileViewerSelecting([saved.url])
                 } label: {
-                    if searchIsOpen {
+                    if isTight {
                         Image(systemName: "folder")
                     } else {
                         Labeled("Show in Finder", icon: "folder")
@@ -176,9 +197,11 @@ struct MeetingPage: View {
             .padding(.top, 14)
         }
         .padding(EdgeInsets(top: 6, leading: Tokens.pageSide, bottom: 16, trailing: Tokens.pageSide))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { headWidth = $0 }
     }
 
     private var searchIsOpen: Bool { !showsSummary && (isSearching || !query.isEmpty) }
+    private var isTight: Bool { searchIsOpen || headWidth < 880 }
 
     // MARK: Summary
 

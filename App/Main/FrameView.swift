@@ -8,6 +8,7 @@ struct FrameView: View {
     @Environment(Library.self) private var library
     @Environment(DictationSession.self) private var dictation
     @Environment(Skills.self) private var skills
+    @Environment(Ask.self) private var ask
 
     var body: some View {
         HStack(spacing: 0) {
@@ -25,9 +26,10 @@ struct FrameView: View {
     }
 
     @ViewBuilder private var page: some View {
-        switch Navigator(library: library, skills: skills, session: session).page {
+        switch Navigator(library: library, skills: skills, session: session, ask: ask).page {
         case .live: LiveView()
         case .meeting(let saved): MeetingPage(saved: saved).id(saved.url)
+        case .ask: AskView()
         case .skills, .skill: SkillsView()
         case .templates, .template: TemplatesView()
         case .meetings: MeetingsView()
@@ -102,10 +104,12 @@ struct Navigator {
     let library: Library
     let skills: Skills
     let session: MeetingSession
+    let ask: Ask
 
     enum Page {
         case live
         case meeting(MeetingStore.Saved)
+        case ask
         case skills
         case skill
         case templates
@@ -120,6 +124,7 @@ struct Navigator {
             return .live
         }
         if let saved = library.reading { return .meeting(saved) }
+        if ask.isShown { return .ask }
         if skills.isShown { return skills.isEditing ? .skill : .skills }
         if skills.templates.isShown { return skills.templates.isEditing ? .template : .templates }
         let isSearching = !library.query.trimmingCharacters(in: .whitespaces).isEmpty
@@ -137,6 +142,11 @@ struct Navigator {
         library.showsAll = true
     }
 
+    func showAsk() {
+        leave()
+        ask.isShown = true
+    }
+
     func showSkills() {
         leave()
         skills.reload()
@@ -152,6 +162,7 @@ struct Navigator {
     }
 
     func open(_ url: URL) {
+        ask.isShown = false
         skills.isShown = false
         skills.templates.isShown = false
         library.open(url)
@@ -160,6 +171,7 @@ struct Navigator {
     private func leave() {
         library.showsLive = false
         library.isReading = false
+        ask.isShown = false
         skills.isShown = false
         skills.templates.isShown = false
     }
