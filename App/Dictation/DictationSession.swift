@@ -52,7 +52,7 @@ final class DictationSession {
     private var limit: Task<Void, Never>?
     private var leaving: Task<Void, Never>?
     private var pressedAt = ContinuousClock.now
-    private var transcriber: (words: [String], made: ParakeetTranscriber)?
+    private var transcriber: (words: [String], made: any Transcriber)?
     #if DEBUG
         private var writesTo: URL?
     #endif

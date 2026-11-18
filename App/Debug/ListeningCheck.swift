@@ -51,7 +51,9 @@
                         : "Downloading the speech model, \(Int(progress.fraction * 100))%"
                 }
             }
-            let listener = Listener(transcriber: loaded.transcriber) { loaded.makeVoiceDetector() }
+            let listener = Listener(
+                transcriber: loaded.transcriber, cutterSettings: loaded.cutterSettings
+            ) { loaded.makeVoiceDetector() }
             let me = try mic.start(voiceProcessing: removeEcho)
             let them = try tap.start()
             status = "Listening"

@@ -185,7 +185,9 @@ final class MeetingSession {
         // Read at every start, so a word added between meetings counts in the next one.
         let transcriber = await loaded.transcriber(knowing: library.words)
         let names = SpeakerNaming.isOn ? SpeakerSightings() : nil
-        let listener = Listener(transcriber: transcriber, names: names) { loaded.makeVoiceDetector() }
+        let listener = Listener(
+            transcriber: transcriber, cutterSettings: loaded.cutterSettings, names: names
+        ) { loaded.makeVoiceDetector() }
         let reading = names.map { names in
             let log = SpeakerNaming.log
             return Task.detached(priority: .utility) {

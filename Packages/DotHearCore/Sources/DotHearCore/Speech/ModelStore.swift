@@ -15,15 +15,18 @@ public struct ModelStore: Sendable {
 
     /// The loaded speech side, ready for a `Listener`.
     public struct Loaded: Sendable {
-        public let transcriber: ParakeetTranscriber
-        let manager: AsrManager
+        public let transcriber: any Transcriber
+        /// Set for Parakeet, the only engine the word model can check.
+        let manager: AsrManager?
         let voiceDetector: VadManager
         var checksWordList = true
+        public var cutterSettings = UtteranceCutter.Settings()
 
         /// A transcriber that also checks each sentence for the person's own words. Falls back
         /// to the plain one when the list is empty or the word model is not on this Mac.
-        public func transcriber(knowing words: [String]) async -> ParakeetTranscriber {
-            guard checksWordList, !words.isEmpty, ModelStore().isWordModelDownloaded,
+        public func transcriber(knowing words: [String]) async -> any Transcriber {
+            guard let manager, checksWordList, !words.isEmpty,
+                ModelStore().isWordModelDownloaded,
                 let models = try? await CtcModels.downloadAndLoad(variant: ModelStore.wordModel),
                 let session = try? await VocabularyBoostingSession(
                     vocabulary: CustomVocabularyContext(
@@ -39,7 +42,6 @@ public struct ModelStore: Sendable {
     }
 
     public let model: SpeechModel
-    private var version: AsrModelVersion { model.version }
 
     /// The small second model that listens for the words on the person's list.
     static let wordModel = CtcModelVariant.ctc110m
@@ -67,10 +69,22 @@ public struct ModelStore: Sendable {
         return (try? folder.resourceValues(forKeys: [.creationDateKey]))?.creationDate
     }
 
-    public var folder: URL { AsrModels.defaultCacheDirectory(for: version) }
+    public var folder: URL {
+        switch model.engine {
+        case .parakeet(let version): AsrModels.defaultCacheDirectory(for: version)
+        case .senseVoice: SenseVoiceTranscriber.folder
+        case .whisper: WhisperTranscriber.folder
+        }
+    }
 
     /// True when every file the model needs is on disk. A half-finished download is false.
-    public var isDownloaded: Bool { AsrModels.modelsExist(at: folder, version: version) }
+    public var isDownloaded: Bool {
+        switch model.engine {
+        case .parakeet(let version): AsrModels.modelsExist(at: folder, version: version)
+        case .senseVoice: SenseVoiceTranscriber.isDownloaded
+        case .whisper: WhisperTranscriber.isDownloaded
+        }
+    }
 
     public var bytesOnDisk: Int {
         let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .isRegularFileKey]
@@ -87,8 +101,23 @@ public struct ModelStore: Sendable {
 
     /// Fetches the model. Safe to call again after a failure: it carries on from the bytes already here.
     public func download(progress: @escaping @Sendable (Progress) -> Void) async throws {
-        try await AsrModels.download(version: version) { update in
-            progress(Self.progress(from: update))
+        switch model.engine {
+        case .parakeet(let version):
+            try await AsrModels.download(version: version) { update in
+                progress(Self.progress(from: update))
+            }
+        case .senseVoice:
+            try await SenseVoiceTranscriber.download { update in
+                progress(Self.progress(from: update))
+            }
+            // The first load in an app takes minutes while the Mac prepares the model.
+            // Doing it here keeps that wait out of the first meeting.
+            progress(Progress(fraction: 1, isPreparing: true))
+            _ = try await SenseVoiceTranscriber.load { _ in }
+        case .whisper:
+            try await WhisperTranscriber.download { progress(Progress(fraction: $0, isPreparing: false)) }
+            progress(Progress(fraction: 1, isPreparing: true))
+            _ = try await WhisperTranscriber.load()
         }
     }
 
@@ -112,15 +141,30 @@ public struct ModelStore: Sendable {
     public func load(
         progress: @escaping @Sendable (Progress) -> Void = { _ in }
     ) async throws -> Loaded {
-        let models = try await AsrModels.downloadAndLoad(version: version) { update in
-            progress(Self.progress(from: update))
+        let transcriber: any Transcriber
+        var manager: AsrManager?
+        switch model.engine {
+        case .parakeet(let version):
+            let models = try await AsrModels.downloadAndLoad(version: version) { update in
+                progress(Self.progress(from: update))
+            }
+            let parakeet = AsrManager(config: .default)
+            try await parakeet.loadModels(models)
+            manager = parakeet
+            transcriber = await ParakeetTranscriber(manager: parakeet)
+        case .senseVoice:
+            transcriber = try await SenseVoiceTranscriber.load { update in
+                progress(Self.progress(from: update))
+            }
+        case .whisper:
+            if !WhisperTranscriber.isDownloaded { try await download(progress: progress) }
+            progress(Progress(fraction: 1, isPreparing: true))
+            transcriber = try await WhisperTranscriber.load()
         }
-        let manager = AsrManager(config: .default)
-        try await manager.loadModels(models)
         return Loaded(
-            transcriber: await ParakeetTranscriber(manager: manager),
-            manager: manager,
-            voiceDetector: try await VadManager(), checksWordList: model.checksWordList)
+            transcriber: transcriber, manager: manager,
+            voiceDetector: try await VadManager(), checksWordList: model.checksWordList,
+            cutterSettings: model.cutterSettings)
     }
 
     /// Removes the model from disk.

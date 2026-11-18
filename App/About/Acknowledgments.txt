@@ -19,6 +19,23 @@ The other speech model you can choose. By NVIDIA, converted to Core ML by
 FluidInference.
 Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/
 
+SenseVoice Small
+https://huggingface.co/FluidInference/sensevoice-small-coreml
+The speech model you can choose for Chinese and Korean. By the FunASR team
+at Alibaba, converted to Core ML by FluidInference.
+FunASR Model Open Source License 1.1:
+https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE
+
+WhisperKit
+https://github.com/argmaxinc/WhisperKit
+Runs the Whisper speech model on this Mac. By Argmax. MIT License, printed
+in full below.
+
+Whisper large-v3 turbo
+https://huggingface.co/argmaxinc/whisperkit-coreml
+The speech model you can choose for Hindi, Arabic and other languages. By
+OpenAI, converted to Core ML by Argmax. MIT License.
+
 Parakeet CTC 110M
 https://huggingface.co/FluidInference/parakeet-ctc-110m-coreml
 Listens for the words in your word list. By NVIDIA, converted to Core ML by
@@ -1624,3 +1641,30 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+
+------------------------------------------------------------------------
+WhisperKit: MIT License
+------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2024 argmax, inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -1,5 +1,5 @@
 {
-  "originHash" : "771004bfa3662fe384d4ea7a0b1f3d7bce2cff95d6c7d8cee936ec76fdc1e7de",
+  "originHash" : "471e82aaada5261bc16b84cbf20cbe838ef113a6a8e437f5ea80a02d2791062a",
   "pins" : [
     {
       "identity" : "fluidaudio",
@@ -11,12 +11,21 @@
       }
     },
     {
-      "identity" : "sparkle",
+      "identity" : "swift-argument-parser",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/sparkle-project/Sparkle",
+      "location" : "https://github.com/apple/swift-argument-parser.git",
       "state" : {
-        "revision" : "ab7d71291238df6e0492143b120c9b696a35f603",
-        "version" : "2.10.1"
+        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+        "version" : "1.8.2"
+      }
+    },
+    {
+      "identity" : "whisperkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/argmaxinc/WhisperKit.git",
+      "state" : {
+        "revision" : "1bbc57cb7fe6410248a685b1c5a3c6d56adc2ed4",
+        "version" : "1.1.1"
       }
     }
   ],

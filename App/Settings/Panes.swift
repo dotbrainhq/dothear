@@ -195,17 +195,23 @@ private struct UpdatesGroup: View {
 final class SpeechDownload {
     private(set) var running: SpeechModel?
     private(set) var fraction = 0.0
+    /// True once the files are here and the Mac is getting the model ready.
+    private(set) var isPreparing = false
     private(set) var failed: SpeechModel?
 
     func start(_ model: SpeechModel, then done: @escaping () -> Void) {
         guard running == nil else { return }
         running = model
         fraction = 0
+        isPreparing = false
         failed = nil
         Task {
             do {
                 try await ModelStore(model: model).download { progress in
-                    Task { @MainActor in self.fraction = max(self.fraction, progress.fraction) }
+                    Task { @MainActor in
+                        self.fraction = max(self.fraction, progress.fraction)
+                        self.isPreparing = progress.isPreparing
+                    }
                 }
                 running = nil
                 done()
@@ -259,11 +265,15 @@ struct SpeechPane: View {
                         .buttonStyle(LineButtonStyle())
                         .padding(.top, 6)
                     } else if download.running == model {
-                        ProgressView(value: download.fraction)
+                        // Preparing has no steady pace, so the bar only shows it is busy.
+                        ProgressView(value: download.isPreparing ? nil : download.fraction)
+                            .progressViewStyle(.linear)
                             .tint(Tokens.ink)
                             .frame(maxWidth: 260)
                             .padding(.top, 6)
-                            .accessibilityLabel("Downloading \(model.name)")
+                            .accessibilityLabel(
+                                download.isPreparing
+                                    ? "Preparing \(model.name)" : "Downloading \(model.name)")
                     } else if isHere, model != chosen {
                         // A running meeting may still be reading this model.
                         Button { askToRemove(model) } label: {
@@ -304,6 +314,9 @@ struct SpeechPane: View {
 
     private func state(of model: SpeechModel, isHere: Bool) -> String {
         let megabytes = model.approximateBytes / 1_000_000
+        if download.running == model, download.isPreparing {
+            return "Preparing, once. This takes a few minutes."
+        }
         if download.running == model {
             return "Downloading, \(Int(download.fraction * 100)) percent of about \(megabytes) MB"
         }

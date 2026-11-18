@@ -210,7 +210,9 @@ final class FirstRunModel {
     private func startListening() {
         guard listenTask == nil, let loaded, run.canHearMe || run.canHearThem else { return }
         listenTask = Task {
-            let listener = Listener(transcriber: loaded.transcriber) { loaded.makeVoiceDetector() }
+            let listener = Listener(
+                transcriber: loaded.transcriber, cutterSettings: loaded.cutterSettings
+            ) { loaded.makeVoiceDetector() }
             do {
                 let me = run.canHearMe ? withoutSampleVoice(try mic.start()) : Self.silence
                 let them = run.canHearThem ? try tap.start() : Self.silence
