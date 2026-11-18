@@ -159,7 +159,7 @@ public struct ModelStore: Sendable {
         case .whisper:
             if !WhisperTranscriber.isDownloaded { try await download(progress: progress) }
             progress(Progress(fraction: 1, isPreparing: true))
-            transcriber = try await WhisperTranscriber.load()
+            transcriber = try await WhisperTranscriber.load(language: WhisperLanguage.current())
         }
         return Loaded(
             transcriber: transcriber, manager: manager,

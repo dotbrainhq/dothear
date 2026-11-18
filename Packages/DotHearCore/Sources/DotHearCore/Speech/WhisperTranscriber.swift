@@ -12,10 +12,13 @@ actor WhisperTranscriber: Transcriber {
     }
 
     private let engine: Engine
+    /// Nil means the language is worked out again for every sentence.
+    private let language: String?
     private var tail: Task<Void, Never>?
 
-    private init(kit: WhisperKit) {
+    private init(kit: WhisperKit, language: String?) {
         engine = Engine(kit: kit)
+        self.language = language
     }
 
     static var folder: URL {
@@ -44,21 +47,22 @@ actor WhisperTranscriber: Transcriber {
         try Data().write(to: finished)
     }
 
-    static func load() async throws -> WhisperTranscriber {
+    static func load(language: String? = nil) async throws -> WhisperTranscriber {
         let config = WhisperKitConfig(
             modelFolder: modelFolder.path, tokenizerFolder: folder, verbose: false,
             logLevel: .error, load: true, download: false)
-        return WhisperTranscriber(kit: try await WhisperKit(config))
+        return WhisperTranscriber(kit: try await WhisperKit(config), language: language)
     }
 
     func transcribe(_ samples: [Float]) async throws -> String {
         let previous = tail
         let engine = engine
+        let language = language
         let work = Task {
             await previous?.value
             var options = DecodingOptions()
-            // The language is worked out again for every sentence.
-            options.detectLanguage = true
+            options.language = language
+            options.detectLanguage = language == nil
             options.skipSpecialTokens = true
             options.withoutTimestamps = true
             let results = try await engine.kit.transcribe(

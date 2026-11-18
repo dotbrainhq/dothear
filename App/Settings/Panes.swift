@@ -229,6 +229,7 @@ final class SpeechDownload {
 struct SpeechPane: View {
     @Environment(MeetingSession.self) private var session
     @AppStorage(SpeechModel.key) private var stored = ""
+    @AppStorage(WhisperLanguage.key) private var language = ""
     @State private var download = SpeechDownload()
     /// Bumped after a download so the rows read the disk again.
     @State private var looked = 0
@@ -286,6 +287,7 @@ struct SpeechPane: View {
                         .disabled(session.meeting != nil)
                         .padding(.top, 6)
                     }
+                    if model == .whisper, isHere { whisperLanguage }
                 }
                 .id("\(model.rawValue) \(looked)")
             }
@@ -300,6 +302,31 @@ struct SpeechPane: View {
                     .flatMap(SpeechModel.init).map(askToRemove)
             }
         #endif
+    }
+
+    private var whisperLanguage: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Rectangle().fill(Tokens.line).frame(height: 1)
+            HStack(spacing: 10) {
+                Text("Language spoken")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Tokens.ink)
+                Picker("Language spoken", selection: $language) {
+                    Text("Work it out for each sentence").tag("")
+                    Divider()
+                    ForEach(WhisperLanguage.all) { language in
+                        Text(language.name).tag(language.code)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .onChange(of: language) { session.speechModelChanged() }
+            }
+            SettingsNote(
+                "Choose one when your meetings are in a single language. Whisper then stops guessing, which helps most with Hindi."
+            )
+        }
+        .padding(.top, 8)
     }
 
     private func askToRemove(_ model: SpeechModel) {
