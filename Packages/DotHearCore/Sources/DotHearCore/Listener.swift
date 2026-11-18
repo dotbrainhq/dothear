@@ -64,7 +64,7 @@ public struct Listener: Sendable {
                 TranscriptLine(
                     id: lineID, speaker: speaker, name: name, text: text,
                     start: Double(utterance.startSample) / Double(SpeechAudio.sampleRate),
-                    isFinal: utterance.isFinal))
+                    isFinal: utterance.isFinal, length: length))
         }
 
         for await samples in source {

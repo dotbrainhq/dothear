@@ -35,7 +35,28 @@ public struct Meeting: Sendable, Equatable {
     /// Takes a line from the listener. A line that was heard before is replaced, so a
     /// partial grows in place and then settles. A new line goes where its start time puts
     /// it: the two speakers are transcribed side by side, so they can arrive out of order.
+    ///
+    /// On speakers the microphone hears the call too, so what Them said comes back as a Me
+    /// line. That line is left out, whichever of the two arrives first.
     public mutating func hear(_ line: TranscriptLine) {
+        if line.speaker == .me, let source = Echo.source(of: line, in: lines) {
+            drop(line.id, markInstead: source)
+            return
+        }
+        place(line)
+        guard line.speaker == .them else { return }
+        for mine in lines where mine.speaker == .me {
+            if let source = Echo.source(of: mine, in: lines) { drop(mine.id, markInstead: source) }
+        }
+    }
+
+    /// A mark on an echo moves to the line it repeated, so a marked moment is never lost.
+    private mutating func drop(_ id: TranscriptLine.ID, markInstead source: TranscriptLine.ID) {
+        lines.removeAll { $0.id == id }
+        if marked.remove(id) != nil { marked.insert(source) }
+    }
+
+    private mutating func place(_ line: TranscriptLine) {
         if let index = lines.lastIndex(where: { $0.id == line.id }) {
             lines[index] = line
         } else {

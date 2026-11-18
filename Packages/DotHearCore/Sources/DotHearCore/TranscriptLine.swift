@@ -17,10 +17,16 @@ public struct TranscriptLine: Sendable, Codable, Equatable, Identifiable {
     public var start: TimeInterval
     /// False while the speaker is still talking and the text may change.
     public var isFinal: Bool
+    /// Seconds of sound behind the line while it is being heard. Not saved with the meeting.
+    public var length: TimeInterval = 0
+
+    private enum CodingKeys: String, CodingKey {
+        case id, speaker, name, text, start, isFinal
+    }
 
     public init(
         id: UUID = UUID(), speaker: Speaker, name: String? = nil, text: String,
-        start: TimeInterval, isFinal: Bool
+        start: TimeInterval, isFinal: Bool, length: TimeInterval = 0
     ) {
         self.id = id
         self.speaker = speaker
@@ -28,6 +34,7 @@ public struct TranscriptLine: Sendable, Codable, Equatable, Identifiable {
         self.text = text
         self.start = start
         self.isFinal = isFinal
+        self.length = length
     }
 
     /// Who to show for this line: the person's name when known, else Me or Them.

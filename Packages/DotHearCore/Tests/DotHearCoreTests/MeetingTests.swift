@@ -237,3 +237,56 @@ struct MicUsersTests {
         #expect(MicUsers.callApp(among: ids) == nil)
     }
 }
+
+struct EchoTests {
+    private func heard(_ speaker: Speaker, _ text: String, at start: TimeInterval, for length: TimeInterval)
+        -> TranscriptLine
+    {
+        TranscriptLine(speaker: speaker, text: text, start: start, isFinal: true, length: length)
+    }
+
+    @Test func theSpeakersHeardByTheMicrophoneAreNotWrittenTwice() {
+        let said = "The order form is ready for review, please send the invoice before Friday."
+        for themFirst in [true, false] {
+            var meeting = Meeting(title: "Meeting", started: tenOClock)
+            let them = heard(.them, said, at: 4, for: 6)
+            // The microphone hears it a little later and a little differently.
+            let echo = heard(.me, "The order form is ready for review. Please send the invoice before friday", at: 5, for: 6)
+            for line in themFirst ? [them, echo] : [echo, them] { meeting.hear(line) }
+            #expect(meeting.lines.map(\.speaker) == [.them])
+        }
+    }
+
+    @Test func anEchoCutIntoTwoLinesGoesToo() {
+        var meeting = Meeting(title: "Meeting", started: tenOClock)
+        meeting.hear(heard(.them, "We also need to confirm the delivery date with the supplier next week.", at: 13, for: 5))
+        meeting.hear(heard(.me, "We also need to confirm", at: 13.5, for: 1.5))
+        meeting.hear(heard(.me, "the delivery date with the supplier next week.", at: 15.5, for: 3))
+        #expect(meeting.lines.count == 1)
+    }
+
+    @Test func myOwnWordsStay() {
+        var meeting = Meeting(title: "Meeting", started: tenOClock)
+        meeting.hear(heard(.them, "Can you send the invoice before Friday?", at: 10, for: 3))
+        // An answer at the same moment, a repeat a minute later, and a short reply.
+        meeting.hear(heard(.me, "Yes, finance already has the invoice from last month.", at: 11, for: 3))
+        meeting.hear(heard(.me, "Can you send the invoice before Friday?", at: 70, for: 3))
+        meeting.hear(heard(.me, "Okay.", at: 40, for: 1))
+        #expect(meeting.lines.filter { $0.speaker == .me }.count == 3)
+    }
+
+    @Test func aMarkOnAnEchoMovesToTheLineItRepeated() {
+        var meeting = Meeting(title: "Meeting", started: tenOClock)
+        let echo = heard(.me, "So the order form goes live Thursday", at: 5, for: 3)
+        meeting.hear(echo)
+        meeting.setMarked(true, line: echo.id)
+        let them = heard(.them, "So the order form goes live Thursday.", at: 4, for: 3)
+        meeting.hear(them)
+        #expect(meeting.marked == [them.id])
+    }
+
+    @Test func aTextWithoutSpacesIsComparedByCharacter() {
+        #expect(Echo.words("会議は木曜日に移動しました。").count == 13)
+        #expect(Echo.words("Okay, thanks!") == ["okay", "thanks"])
+    }
+}
