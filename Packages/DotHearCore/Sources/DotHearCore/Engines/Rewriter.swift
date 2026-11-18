@@ -65,10 +65,9 @@ public struct Rewriter: Writing {
             ]
             input = text
         case .codex:
-            arguments = [
-                "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color",
-                "never", "-o", answerFile.path, "-",
-            ]
+            arguments =
+                ["exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color", "never"]
+                + Self.codexAlone.flatMap { ["-c", $0] } + ["-o", answerFile.path, "-"]
             input = "\(rules)\n\nSpeech:\n\(text)"
         }
 
@@ -95,6 +94,14 @@ public struct Rewriter: Writing {
         environment["PATH"] = ([folder] + rest).joined(separator: ":")
         return environment
     }
+
+    /// Codex with nothing of the person's own setup: no instructions file, no hooks, no
+    /// MCP servers, no plugins, no shell. It can only write text back. Written as settings
+    /// because Codex skips a setting it does not know, where an unknown switch stops it.
+    static let codexAlone = [
+        "project_doc_max_bytes=0", "mcp_servers={}", "features.hooks=false",
+        "features.plugins=false", "features.apps=false", "features.shell_tool=false",
+    ]
 
     static func rules(for skill: Skill) -> String {
         """

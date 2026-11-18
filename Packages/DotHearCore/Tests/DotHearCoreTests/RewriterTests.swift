@@ -47,6 +47,12 @@ struct RewriterTests {
         #expect(process.input?.contains("No sign-off.") == true)
         #expect(process.input?.hasSuffix("Speech:\nhello there") == true)
         #expect(process.arguments.contains("read-only"))
+        // Nothing of the person's own Codex setup takes part, and the prompt still comes last.
+        for setting in ["features.hooks=false", "mcp_servers={}", "project_doc_max_bytes=0"] {
+            let at = try #require(process.arguments.firstIndex(of: setting))
+            #expect(process.arguments[at - 1] == "-c")
+        }
+        #expect(process.arguments.last == "-")
     }
 
     @Test func aFailedOrSilentAgentThrows() async {
