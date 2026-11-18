@@ -4,24 +4,43 @@ import Foundation
 /// it; the login stays the tool's own, and no key is ever asked for.
 public struct AgentCLI: Sendable, Equatable {
     public enum Kind: String, Sendable, CaseIterable {
-        case claude, codex
+        case claude, codex, cursor, copilot, droid, qwen, pi
 
         public var displayName: String {
             switch self {
             case .claude: "Claude Code"
             case .codex: "Codex"
+            case .cursor: "Cursor"
+            case .copilot: "GitHub Copilot"
+            case .droid: "Droid"
+            case .qwen: "Qwen Code"
+            case .pi: "Pi"
             }
         }
 
-        /// The company the words are sent to.
+        /// Who the words are sent to. Qwen Code and Pi have no one company: the person picks
+        /// one in the tool.
         public var provider: String {
             switch self {
             case .claude: "Anthropic"
             case .codex: "OpenAI"
+            case .cursor: "Cursor"
+            case .copilot: "GitHub"
+            case .droid: "Factory"
+            case .qwen, .pi: "your \(displayName) provider"
             }
         }
 
-        var command: String { rawValue }
+        var command: String { self == .cursor ? "cursor-agent" : rawValue }
+
+        /// Whether the tool can still open files on this Mac while it writes. It can never
+        /// change one or run a command.
+        public var canReadFiles: Bool {
+            switch self {
+            case .cursor, .droid, .qwen: true
+            case .claude, .codex, .copilot, .pi: false
+            }
+        }
     }
 
     public let kind: Kind
@@ -65,22 +84,37 @@ public struct AgentLocator: Sendable {
     }
 
     public func find(_ kind: AgentCLI.Kind) async -> AgentCLI? {
-        let name = kind.command
-        if let path = folders.map({ "\($0)/\(name)" }).first(where: isExecutable) {
-            return AgentCLI(kind: kind, path: path)
+        await find([kind]).first
+    }
+
+    /// One login shell answers for every tool the folders do not have, so looking for
+    /// many tools costs no more than looking for one.
+    func find(_ kinds: [AgentCLI.Kind]) async -> [AgentCLI] {
+        var paths: [AgentCLI.Kind: String] = [:]
+        for kind in kinds {
+            paths[kind] = folders.map { "\($0)/\(kind.command)" }.first(where: isExecutable)
         }
-        // `name` is one of a few fixed words, so nothing from outside reaches the shell line.
-        let outcome = await process.run(
-            executable: shell, arguments: ["-ilc", Self.question(for: name)], input: nil,
-            environment: ["HOME": NSHomeDirectory(), "SHELL": shell, "TERM": "dumb"],
-            folder: nil, timeout: 4)
-        // An interactive shell can print a banner first, so the last real path wins.
-        let path = outcome.output.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .last { $0.hasPrefix("/") && $0.hasSuffix("/\(name)") && isExecutable($0) }
-        if let path { return AgentCLI(kind: kind, path: path) }
-        // Last, so a copy the person installed themselves always wins.
-        return Self.insideApps(kind).first(where: isExecutable).map { AgentCLI(kind: kind, path: $0) }
+        let missing = kinds.filter { paths[$0] == nil }
+        if !missing.isEmpty {
+            // The names are a few fixed words, so nothing from outside reaches the shell line.
+            let outcome = await process.run(
+                executable: shell,
+                arguments: ["-ilc", missing.map { Self.question(for: $0.command) }.joined(separator: "; ")],
+                input: nil, environment: ["HOME": NSHomeDirectory(), "SHELL": shell, "TERM": "dumb"],
+                folder: nil, timeout: 4)
+            let lines = outcome.output.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            for kind in missing {
+                // An interactive shell can print a banner first, so the last real path wins.
+                paths[kind] =
+                    lines.last {
+                        $0.hasPrefix("/") && $0.hasSuffix("/\(kind.command)") && isExecutable($0)
+                    }
+                    // Last, so a copy the person installed themselves always wins.
+                    ?? Self.insideApps(kind).first(where: isExecutable)
+            }
+        }
+        return kinds.compactMap { kind in paths[kind].map { AgentCLI(kind: kind, path: $0) } }
     }
 
     /// Copies that ship inside another app. The ChatGPT app carries Codex, so some people
@@ -98,11 +132,7 @@ public struct AgentLocator: Sendable {
     }
 
     public func findAll() async -> [AgentCLI] {
-        var found: [AgentCLI] = []
-        for kind in AgentCLI.Kind.allCases {
-            if let cli = await find(kind) { found.append(cli) }
-        }
-        return found
+        await find(AgentCLI.Kind.allCases)
     }
 }
 

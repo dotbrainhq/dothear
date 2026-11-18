@@ -17,7 +17,8 @@ public struct Rewriter: Writing {
             let said = said.lowercased()
             func has(_ phrases: String...) -> Bool { phrases.contains { said.contains($0) } }
             if has("not logged in", "login required", "please login", "please log in",
-                "invalid api key", "unauthorized")
+                "invalid api key", "unauthorized", "authentication required", "not authenticated",
+                "no api key")
             { return .notSignedIn }
             if has("usage limit", "hit your limit", "session limit", "weekly limit", "rate limit",
                 "quota", "overloaded")
@@ -69,6 +70,32 @@ public struct Rewriter: Writing {
                 ["exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color", "never"]
                 + Self.codexAlone.flatMap { ["-c", $0] } + ["-o", answerFile.path, "-"]
             input = "\(rules)\n\nSpeech:\n\(text)"
+        case .cursor:
+            // Ask mode: it can read, and cannot edit a file or run a command.
+            arguments = ["-p", "--output-format", "text", "--mode", "ask"]
+            input = "\(rules)\n\nSpeech:\n\(text)"
+        case .droid:
+            // No `--auto`, so Droid stays read-only, and reading is the one tool left.
+            arguments = [
+                "exec", "--only-tools", "Read", "--disable-builtin-skills", "-o", "text",
+                "--append-system-prompt", rules,
+            ]
+            input = text
+        case .qwen:
+            // Plan mode changes nothing, and safe mode leaves out the person's own setup.
+            arguments = [
+                "--output-format", "text", "--approval-mode", "plan", "--exclude-tools",
+                "shell,write,edit", "--safe-mode", "--system-prompt", rules,
+            ]
+            input = text
+        case .copilot:
+            // No tool is on offer and every kind of permission is refused, so a line in the
+            // text that asks for a command or a file gets nowhere.
+            arguments = Self.copilotAlone
+            input = "\(rules)\n\nSpeech:\n\(text)"
+        case .pi:
+            arguments = Self.piAlone + ["--system-prompt", rules]
+            input = text
         }
 
         // A sentence comes back in seconds; a whole meeting takes longer to read.
@@ -78,7 +105,9 @@ public struct Rewriter: Writing {
         guard !outcome.timedOut else { throw Failed(.tookTooLong) }
         let said = outcome.errors + "\n" + outcome.output
         guard outcome.exitCode == 0 else { throw Failed(Failed.reason(in: said)) }
-        let answer = (try? String(contentsOf: answerFile, encoding: .utf8)) ?? outcome.output
+        let answer =
+            (try? String(contentsOf: answerFile, encoding: .utf8))
+            ?? (cli.kind == .copilot ? Self.copilotAnswer(in: outcome.output) : outcome.output)
         guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Failed(Failed.reason(in: outcome.errors))
         }
@@ -102,6 +131,38 @@ public struct Rewriter: Writing {
         "project_doc_max_bytes=0", "mcp_servers={}", "features.hooks=false",
         "features.plugins=false", "features.apps=false", "features.shell_tool=false",
     ]
+
+    /// Copilot as a writer only. It answers in lines of JSON, the one form that holds the
+    /// answer without the usage notes it prints after plain text.
+    static let copilotAlone =
+        [
+            "--output-format", "json", "--no-ask-user", "--no-custom-instructions",
+            "--disable-builtin-mcps", "--available-tools=view",
+        ] + ["shell", "write", "read", "url", "memory"].map { "--deny-tool=\($0)" }
+
+    /// Pi with no tools, no session kept and nothing of the person's own setup.
+    static let piAlone = [
+        "--print", "--no-tools", "--no-session", "--no-context-files", "--no-extensions", "--no-mcp",
+        "--no-skills", "--no-prompt-templates", "--no-approve",
+    ]
+
+    /// The last thing Copilot said. Each line is one event, and a later message replaces
+    /// an earlier one.
+    static func copilotAnswer(in output: String) -> String {
+        struct Event: Decodable {
+            struct Message: Decodable { var content: String? }
+            var type: String
+            var data: Message?
+        }
+        var answer = ""
+        for line in output.split(whereSeparator: \.isNewline) {
+            guard let event = try? JSONDecoder().decode(Event.self, from: Data(line.utf8)),
+                event.type == "assistant.message", let content = event.data?.content, !content.isEmpty
+            else { continue }
+            answer = content
+        }
+        return answer
+    }
 
     static func rules(for skill: Skill) -> String {
         """

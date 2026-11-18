@@ -55,6 +55,75 @@ struct RewriterTests {
         #expect(process.arguments.last == "-")
     }
 
+    @Test func copilotGetsNoToolsAndItsLastMessageIsTheAnswer() async throws {
+        let lines = [
+            #"{"type":"assistant.message_delta","data":{"deltaContent":"Tha"}}"#,
+            #"{"type":"assistant.message","data":{"content":"Let me think.","toolRequests":[]}}"#,
+            #"{"type":"assistant.message","data":{"content":"Thanks for waiting."}}"#,
+            #"{"type":"result","sessionId":"s","exitCode":0}"#,
+        ]
+        let process = FakeProcess(ProcessOutcome(exitCode: 0, output: lines.joined(separator: "\n")))
+        let text = try await rewriter(.copilot, process).rewrite("um thanks for waiting", with: skill)
+        #expect(text == "Thanks for waiting.")
+        #expect(process.input?.contains("No sign-off.") == true)
+        #expect(process.input?.hasSuffix("Speech:\num thanks for waiting") == true)
+        #expect(process.arguments.contains("--available-tools=view"))
+        for kind in ["shell", "write", "read", "url", "memory"] {
+            #expect(process.arguments.contains("--deny-tool=\(kind)"))
+        }
+        // Nothing that hands Copilot a permission is ever passed.
+        #expect(!process.arguments.contains { $0.hasPrefix("--allow") || $0 == "--yolo" })
+    }
+
+    @Test func copilotWithNoMessageIsNoAnswer() async {
+        let process = FakeProcess(
+            ProcessOutcome(exitCode: 0, output: #"{"type":"result","sessionId":"s","exitCode":0}"#))
+        await #expect(throws: Rewriter.Failed(.noAnswer)) {
+            try await rewriter(.copilot, process).rewrite("x", with: skill)
+        }
+    }
+
+    @Test func piGetsTheRulesApartAndNoTools() async throws {
+        let process = FakeProcess(ProcessOutcome(exitCode: 0, output: "Thanks for waiting.\n"))
+        let text = try await rewriter(.pi, process).rewrite("um thanks for waiting", with: skill)
+        #expect(text == "Thanks for waiting.")
+        #expect(process.input == "um thanks for waiting")
+        let rules = try #require(process.arguments.firstIndex(of: "--system-prompt"))
+        #expect(process.arguments[rules + 1].contains("No sign-off."))
+        for flag in ["--print", "--no-tools", "--no-session", "--no-context-files", "--no-mcp"] {
+            #expect(process.arguments.contains(flag))
+        }
+    }
+
+    @Test func theReadOnlyToolsNeverGetAPermission() async throws {
+        let expected: [(AgentCLI.Kind, [String])] = [
+            (.cursor, ["-p", "--mode", "ask"]),
+            (.droid, ["exec", "--only-tools", "Read"]),
+            (.qwen, ["--approval-mode", "plan", "shell,write,edit", "--safe-mode"]),
+        ]
+        let grants = ["--yolo", "--force", "-f", "--auto", "--allow-all", "--skip-permissions-unsafe"]
+        for (kind, wanted) in expected {
+            let process = FakeProcess(ProcessOutcome(exitCode: 0, output: "Thanks for waiting."))
+            let text = try await rewriter(kind, process).rewrite("um thanks for waiting", with: skill)
+            #expect(text == "Thanks for waiting.")
+            for argument in wanted { #expect(process.arguments.contains(argument)) }
+            #expect(!process.arguments.contains { grants.contains($0) })
+            #expect(kind.canReadFiles)
+            // The rules reach the tool, apart when it takes them apart and else before the speech.
+            let said = process.arguments.joined(separator: " ") + (process.input ?? "")
+            #expect(said.contains("No sign-off."))
+            #expect(process.input?.hasSuffix("um thanks for waiting") == true)
+        }
+        #expect(AgentCLI.Kind.allCases.filter(\.canReadFiles) == [.cursor, .droid, .qwen])
+    }
+
+    @Test func cursorIsLookedForByItsOwnCommandName() async {
+        let locator = AgentLocator(
+            folders: ["/a"], isExecutable: { $0 == "/a/cursor-agent" },
+            process: FakeProcess(ProcessOutcome(exitCode: 1, output: "")))
+        #expect(await locator.find(.cursor)?.path == "/a/cursor-agent")
+    }
+
     @Test func aFailedOrSilentAgentThrows() async {
         for outcome in [
             ProcessOutcome(exitCode: 1, output: "Thanks."),
@@ -74,6 +143,12 @@ struct RewriterTests {
                 ProcessOutcome(
                     exitCode: 1, output: "",
                     errors: "ERROR: unexpected status 401 Unauthorized: Missing bearer"),
+                .notSignedIn
+            ),
+            (
+                ProcessOutcome(
+                    exitCode: 1, output: "",
+                    errors: "Error: Authentication required. Please run 'agent login' first"),
                 .notSignedIn
             ),
             (ProcessOutcome(exitCode: 1, output: "", errors: "You've hit your usage limit."), .limitReached),
@@ -119,6 +194,19 @@ struct AgentLocatorTests {
             process: FakeProcess(ProcessOutcome(exitCode: 0, output: "banner\n/n/bin/codex\n")))
         #expect(await locator.find(.codex)?.path == "/n/bin/codex")
         #expect(await locator.findAll().map(\.kind) == [.codex])
+    }
+
+    @Test func oneShellAnswersForEveryMissingTool() async {
+        let shell = FakeProcess(ProcessOutcome(exitCode: 0, output: "/n/bin/pi\n/n/bin/copilot\n"))
+        let locator = AgentLocator(
+            folders: ["/a"],
+            isExecutable: { ["/a/claude", "/n/bin/pi", "/n/bin/copilot"].contains($0) }, process: shell)
+        #expect(await locator.findAll().map(\.kind) == [.claude, .copilot, .pi])
+        #expect(AgentCLI.Kind.allCases.count == 7)
+        // Asked once, and only about the tools the folders did not have.
+        let question = shell.arguments.last ?? ""
+        #expect(question.contains("command -v pi") && question.contains("command -v copilot"))
+        #expect(!question.contains("command -v claude"))
     }
 
     @Test func findsCodexInsideTheChatGPTAppWhenNothingElseHasIt() async {
