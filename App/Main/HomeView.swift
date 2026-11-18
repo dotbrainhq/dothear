@@ -7,6 +7,7 @@ struct HomeView: View {
     @Environment(Library.self) private var library
     @Environment(Agenda.self) private var agenda
     @Environment(Updates.self) private var updates
+    @Environment(MeetingSession.self) private var session
 
     /// The side padding of the sheet. The now line reaches past it to both edges.
     private static let side = Tokens.pageSide
@@ -14,17 +15,32 @@ struct HomeView: View {
     var body: some View {
         TimelineView(.everyMinute) { _ in
             let now = Date.now
+            let quiet = isQuiet(now)
             HStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) { day(now) }
+                GeometryReader { space in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            day(now)
+                            if quiet {
+                                Spacer(minLength: 28)
+                                QuietDay().padding(.horizontal, -Self.side)
+                            }
+                        }
                         .padding(.horizontal, Self.side)
-                        .padding(.bottom, 28)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, quiet ? 0 : 28)
+                        .frame(maxWidth: .infinity, minHeight: space.size.height, alignment: .topLeading)
+                    }
                 }
                 Rectangle().fill(Tokens.line).frame(width: 1)
                 HomeRail(now: now).frame(width: 284)
             }
         }
+    }
+
+    /// Nothing recorded today, nothing being heard, and nothing ahead on the calendar.
+    private func isQuiet(_ now: Date) -> Bool {
+        session.meeting == nil && !library.meetings.contains(where: \.meeting.isToday)
+            && agenda.current(at: now) == nil && agenda.ahead(of: now).isEmpty
     }
 
     @ViewBuilder private func day(_ now: Date) -> some View {
