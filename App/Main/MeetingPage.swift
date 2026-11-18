@@ -8,7 +8,7 @@ struct MeetingPage: View {
     @Environment(Library.self) private var library
     @Environment(Skills.self) private var skills
     @Environment(Ask.self) private var ask
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @AppStorage(SettingsPane.key) private var settingsPane = SettingsPane.general.rawValue
     @State private var showsSummary = false
     @State private var title = ""
@@ -347,7 +347,7 @@ struct MeetingPage: View {
                 )
                 Button(skills.writer == .none ? "Choose in Settings" : "Open Settings") {
                     settingsPane = SettingsPane.summaries.rawValue
-                    openSettings()
+                    openWindow(id: SettingsPane.window)
                 }
                 .buttonStyle(LineButtonStyle())
                 .padding(.top, 12)

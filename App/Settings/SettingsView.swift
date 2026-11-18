@@ -6,6 +6,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     /// Where the window opens. A button elsewhere in the app sets it before opening Settings.
     static let key = "settingsPane"
+    static let window = "settings"
 
     var id: String { rawValue }
 
@@ -48,6 +49,9 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        // Read once, here. `ForEach` runs its rows later, from a copy of this view whose
+        // stored pane is out of date after the first change, so the highlight stayed behind.
+        let pane = pane
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(SettingsPane.allCases) { item in
@@ -97,28 +101,20 @@ struct SettingsView: View {
             .background(Tokens.ground.ignoresSafeArea())
         }
         .frame(width: 740, height: 560)
-        .toolbarBackground(.hidden, for: .windowToolbar)
-        .background(NoTitleStrip())
+        // The strip is hidden, so this names the window in the Window menu and to
+        // VoiceOver: the open pane, as a settings window is titled.
+        .navigationTitle(pane.name)
         .focusEffectDisabled()
     }
 }
 
-/// Takes the title strip off the Settings window, so the sidebar and its rule run to the
-/// top as they do in the main window. The pane's own heading names what is open. A
-/// Settings scene ignores `windowStyle`, so the window is told directly.
-private struct NoTitleStrip: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Finder() }
-    func updateNSView(_ view: NSView, context: Context) {}
+/// "Settings…" in the app menu, with its usual shortcut.
+struct SettingsCommand: View {
+    @Environment(\.openWindow) private var openWindow
 
-    private final class Finder: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let window else { return }
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.titlebarSeparatorStyle = .none
-            window.styleMask.insert(.fullSizeContentView)
-        }
+    var body: some View {
+        Button("Settings…") { openWindow(id: SettingsPane.window) }
+            .keyboardShortcut(",")
     }
 }
 

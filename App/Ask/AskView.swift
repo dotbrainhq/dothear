@@ -7,7 +7,7 @@ struct AskView: View {
     @Environment(Ask.self) private var ask
     @Environment(Library.self) private var library
     @Environment(Skills.self) private var skills
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @AppStorage(SettingsPane.key) private var settingsPane = SettingsPane.general.rawValue
     @FocusState private var isAsking: Bool
 
@@ -70,7 +70,7 @@ struct AskView: View {
                             byLocalModel: { send(turn.question, byLocalModel: true) },
                             settings: {
                                 settingsPane = SettingsPane.summaries.rawValue
-                                openSettings()
+                                openWindow(id: SettingsPane.window)
                             }
                         )
                         .id(turn.id)

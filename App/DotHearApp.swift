@@ -52,6 +52,7 @@ struct DotHearApp: App {
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(replacing: .appInfo) { AboutCommand() }
+            CommandGroup(replacing: .appSettings) { SettingsCommand() }
             CommandGroup(replacing: .newItem) {
                 MeetingCommands(library: library, session: session, questions: questions)
             }
@@ -79,11 +80,15 @@ struct DotHearApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
 
-        Settings {
+        // A window of its own, not a Settings scene: that scene puts its title strip back
+        // whenever the pane changes, and takes no window style.
+        Window("Settings", id: SettingsPane.window) {
             SettingsView()
                 .modifier(AsksQuestions(questions: settingsQuestions))
                 .modifier(Shared(library: library, session: session, dictation: dictation, skills: skills, agenda: agenda, notes: notes, updates: updates, ask: ask))
         }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
 
         #if DEBUG
             Window("Listening check", id: "listening-check") {
@@ -208,7 +213,6 @@ private struct MeetingCommands: View {
         let ask: Ask
         let notes: EventNotes
         @Environment(\.openWindow) private var openWindow
-        @Environment(\.openSettings) private var openSettings
 
         func body(content: Content) -> some View {
             content.task {
@@ -218,7 +222,7 @@ private struct MeetingCommands: View {
                 let shown = UserDefaults.standard.string(forKey: "show") ?? ""
                 if shown.contains("panel") { openWindow(id: "panel-check") }
                 if shown.contains("about") { openWindow(id: "about") }
-                if shown.contains("settings") { openSettings() }
+                if shown.contains("settings") { openWindow(id: SettingsPane.window) }
                 // `-show meeting` opens the newest meeting instead of the home page, and
                 // `-show meetings` the list of every meeting.
                 if shown == "meetings" {

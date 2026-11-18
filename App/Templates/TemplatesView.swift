@@ -90,7 +90,7 @@ private struct TemplatePage: View {
     let template: SummaryTemplate
     @Environment(Skills.self) private var skills
     @Environment(Questions.self) private var questions
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @AppStorage(SettingsPane.key) private var settingsPane = SettingsPane.general.rawValue
     @State private var draft: String
 
@@ -220,7 +220,7 @@ private struct TemplatePage: View {
             Text(writerName).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
             Button(skills.writer == .none ? "Choose in Settings" : "Change in Settings") {
                 settingsPane = SettingsPane.summaries.rawValue
-                openSettings()
+                openWindow(id: SettingsPane.window)
             }
             .buttonStyle(LineButtonStyle())
             if skills.writer == .local { Stay() }

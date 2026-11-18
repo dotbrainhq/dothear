@@ -117,7 +117,7 @@ struct SkillsView: View {
 private struct SkillPage: View {
     let skill: Skill
     @Environment(Skills.self) private var skills
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @AppStorage(SettingsPane.key) private var settingsPane = SettingsPane.general.rawValue
     @Environment(DictationSession.self) private var dictation
     @State private var draft: String
@@ -271,7 +271,7 @@ private struct SkillPage: View {
                     Text(writerName).font(Tokens.body).foregroundStyle(Tokens.ink)
                     Button(skills.writer == .none ? "Choose in Settings" : "Change in Settings") {
                         settingsPane = SettingsPane.summaries.rawValue
-                        openSettings()
+                        openWindow(id: SettingsPane.window)
                     }
                     .buttonStyle(LineButtonStyle())
                 }

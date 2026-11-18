@@ -9,6 +9,7 @@ struct Sidebar: View {
     @Environment(Library.self) private var library
     @Environment(Skills.self) private var skills
     @Environment(Ask.self) private var ask
+    @Environment(\.openWindow) private var openWindow
 
     private var nav: Navigator {
         Navigator(library: library, skills: skills, session: session, ask: ask)
@@ -144,7 +145,9 @@ struct Sidebar: View {
     private var foot: some View {
         VStack(alignment: .leading, spacing: 6) {
             WhereWordsGo().padding(.horizontal, 8)
-            SettingsLink {
+            Button {
+                openWindow(id: SettingsPane.window)
+            } label: {
                 SideLabel("Settings", icon: "slider.horizontal.3", tail: "⌘,")
             }
             .buttonStyle(SideRowStyle(selected: false))
