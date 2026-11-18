@@ -71,7 +71,7 @@ public struct AgentLocator: Sendable {
         }
         // `name` is one of a few fixed words, so nothing from outside reaches the shell line.
         let outcome = await process.run(
-            executable: shell, arguments: ["-ilc", "command -v \(name)"], input: nil,
+            executable: shell, arguments: ["-ilc", Self.question(for: name)], input: nil,
             environment: ["HOME": NSHomeDirectory(), "SHELL": shell, "TERM": "dumb"],
             folder: nil, timeout: 4)
         // An interactive shell can print a banner first, so the last real path wins.
@@ -79,6 +79,12 @@ public struct AgentLocator: Sendable {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .last { $0.hasPrefix("/") && $0.hasSuffix("/\(name)") && isExecutable($0) }
         return path.map { AgentCLI(kind: kind, path: $0) }
+    }
+
+    /// An alias or a function of the same name answers `command -v` with its own text, not
+    /// the path, so both are dropped first. They only go away inside this one shell.
+    static func question(for name: String) -> String {
+        "unalias \(name) 2>/dev/null; unset -f \(name) 2>/dev/null; command -v \(name)"
     }
 
     public func findAll() async -> [AgentCLI] {

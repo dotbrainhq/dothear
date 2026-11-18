@@ -87,4 +87,17 @@ struct AgentLocatorTests {
         #expect(await locator.find(.codex)?.path == "/n/bin/codex")
         #expect(await locator.findAll().map(\.kind) == [.codex])
     }
+
+    @Test func theShellQuestionGetsPastAnAliasOrAFunction() async throws {
+        let shell = try #require(["/bin/zsh", "/bin/bash"].first {
+            FileManager.default.isExecutableFile(atPath: $0)
+        })
+        for hidden in ["alias ls='ls -G'", "ls() { command ls \"$@\"; }"] {
+            let outcome = await SystemProcess().run(
+                executable: shell,
+                arguments: ["-c", "\(hidden)\n\(AgentLocator.question(for: "ls"))"],
+                input: nil, environment: ["PATH": "/bin:/usr/bin"], folder: nil, timeout: 4)
+            #expect(outcome.output.trimmingCharacters(in: .whitespacesAndNewlines) == "/bin/ls")
+        }
+    }
 }
