@@ -9,6 +9,7 @@ import Foundation
 /// duration: 31:04
 /// source: "Zoom"
 /// summary_by: "The local model"
+/// summary_template: "Supplier call"
 /// ---
 ///
 /// # Weekly sync
@@ -46,11 +47,14 @@ public enum MeetingFile {
             text += "summary_by: \(quoted(summary.writer))\n"
             // Only there when the transcript left this Mac to be summarized.
             if let company = summary.sentTo { text += "summary_sent_to: \(quoted(company))\n" }
+            if let template = summary.template { text += "summary_template: \(quoted(template))\n" }
         }
         text += "---\n\n# \(oneLine(meeting.title))\n"
 
         if let summary = meeting.summary {
-            text += "\n## Summary\n\n\(oneLine(summary.text))\n"
+            // A summary written from a template has parts; they go in as smaller headings,
+            // so this file's own sections stay the only `## ` rows.
+            text += "\n## Summary\n\n\(SummaryText.normalized(summary.text))\n"
             if !summary.actions.isEmpty {
                 text += "\n## Action items\n\n"
                 text += summary.actions.map(row).joined(separator: "\n") + "\n"
@@ -92,7 +96,7 @@ public enum MeetingFile {
         for row in rows[(close + 1)...] {
             if row.hasPrefix("## ") {
                 section = String(row.dropFirst(3))
-            } else if section == "Summary", !row.isEmpty {
+            } else if section == "Summary" {
                 summary.append(row)
             } else if section == "Action items", let action = action(from: row) {
                 actions.append(action)
@@ -106,10 +110,12 @@ public enum MeetingFile {
         var meeting = Meeting(
             title: title, started: started, duration: duration,
             source: fields["source"].map(unquoted), lines: lines, marked: Set(marked))
-        if let writer = fields["summary_by"].map(unquoted), !summary.isEmpty {
+        let summaryText = SummaryText.normalized(summary.joined(separator: "\n"))
+        if let writer = fields["summary_by"].map(unquoted), !summaryText.isEmpty {
             meeting.summary = MeetingSummary(
-                text: summary.joined(separator: " "), actions: actions, writer: writer,
-                sentTo: fields["summary_sent_to"].map(unquoted))
+                text: summaryText, actions: actions, writer: writer,
+                sentTo: fields["summary_sent_to"].map(unquoted),
+                template: fields["summary_template"].map(unquoted))
         }
         return meeting
     }

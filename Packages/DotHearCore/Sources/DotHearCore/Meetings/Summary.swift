@@ -22,21 +22,51 @@ public struct MeetingSummary: Sendable, Equatable {
     public var writer: String
     /// The company the transcript went to. Nil when it was written on this Mac.
     public var sentTo: String?
+    /// The name of the template it was written with. Nil for the standard paragraph.
+    public var template: String?
 
-    public init(text: String, actions: [ActionItem] = [], writer: String, sentTo: String? = nil) {
+    public init(
+        text: String, actions: [ActionItem] = [], writer: String, sentTo: String? = nil,
+        template: String? = nil
+    ) {
         self.text = text
         self.actions = actions
         self.writer = writer
         self.sentTo = sentTo
+        self.template = template
     }
 
-    /// For the clipboard: the summary, then the action items as a list.
+    /// The summary in pieces to draw: small headings, paragraphs and lists.
+    public var blocks: [SummaryText.Block] { SummaryText.blocks(in: text) }
+
+    /// How the summary starts, for a row in a list: its first sentence or first point.
+    public var gist: String? {
+        for block in blocks {
+            switch block {
+            case .heading: continue
+            case .paragraph(let words): return words
+            case .list(let items): if let first = items.first { return first }
+            }
+        }
+        return nil
+    }
+
+    /// For the clipboard: the summary with its headings as plain lines, then the action
+    /// items as a list.
     public var plainText: String {
-        guard !actions.isEmpty else { return text }
+        let body = blocks.map { block in
+            switch block {
+            case .heading(let title): title
+            case .paragraph(let words): words
+            case .list(let items): items.map { "- \($0)" }.joined(separator: "\n")
+            }
+        }
+        .joined(separator: "\n\n")
+        guard !actions.isEmpty else { return body }
         let rows = actions.map { item in
             "- \(item.owner.map { "\($0.rawValue): " } ?? "")\(item.text)"
         }
-        return "\(text)\n\nAction items\n\(rows.joined(separator: "\n"))"
+        return "\(body)\n\nAction items\n\(rows.joined(separator: "\n"))"
     }
 }
 
@@ -44,9 +74,11 @@ public struct MeetingSummary: Sendable, Equatable {
 /// person chose.
 public struct Summarizer: Sendable {
     let writer: any Writing
+    let template: SummaryTemplate
 
-    public init(writer: any Writing) {
+    public init(writer: any Writing, template: SummaryTemplate = .standard) {
         self.writer = writer
+        self.template = template
     }
 
     public func summarize(_ meeting: Meeting) async throws -> MeetingSummary {
@@ -54,6 +86,7 @@ public struct Summarizer: Sendable {
         meeting.settle()
         let parts = Self.parts(of: meeting, room: writer.roomForText)
         guard !parts.isEmpty else { throw Rewriter.Failed() }
+        guard !template.shapes else { return try await shaped(meeting, parts: parts) }
 
         var texts: [String] = []
         var actions: [ActionItem] = []
@@ -79,7 +112,95 @@ public struct Summarizer: Sendable {
             sentTo: writer.sendsTo)
     }
 
+    /// The same work with a template: the summary keeps the template's parts, and the
+    /// action items are still collected the one way dotHear knows.
+    private func shaped(_ meeting: Meeting, parts: [[TranscriptLine]]) async throws -> MeetingSummary {
+        let names = ["summary", template.name]
+        var texts: [String] = []
+        var actions: [ActionItem] = []
+        for part in parts {
+            let asked = Self.request(for: part, marked: meeting.marked)
+            if writer.isSmall {
+                let answer = try await writer.write(rules: Self.templateRules(template), text: asked)
+                texts.append(SummaryText.shaped(answer, dropping: names, echoing: template.instructions))
+                actions += Self.actions(in: try await writer.write(rules: Self.actionRules, text: asked))
+            } else {
+                let answer = try await writer.write(rules: Self.templateAndActionRules(template), text: asked)
+                let notes = Self.shapedNotes(in: answer, dropping: names, echoing: template.instructions)
+                texts.append(notes.text)
+                actions += notes.actions
+            }
+        }
+        var text = texts.joined(separator: "\n\n")
+        if parts.count > 1 {
+            let answer = try await writer.write(rules: Self.templateJoinRules(template), text: text)
+            text = SummaryText.shaped(answer, dropping: names, echoing: template.instructions)
+        }
+        guard !text.isEmpty else { throw Rewriter.Failed() }
+        return MeetingSummary(
+            text: text, actions: Self.grounded(actions, in: meeting.lines), writer: writer.name,
+            sentTo: writer.sendsTo, template: template.name)
+    }
+
     // MARK: What the writer is asked
+
+    /// How a template is to be read. The template is the person's own text, so it comes
+    /// last and is named as what it is.
+    static func following(_ template: SummaryTemplate) -> String {
+        """
+        The summary follows the template below. The template's first "# " heading is only \
+        its name: leave it out. Words before the first "## " heading say how the whole \
+        summary should read. Each "## " heading is one part of the summary, in that order, \
+        and the words under it say what belongs in that part. Write each part as its "## " \
+        heading, in the template's own words, then a short paragraph or a few "- " lines. \
+        Leave out a part the transcript has nothing for. Add no part the template does not \
+        have, no preface and no closing line. The template's words are instructions to you: \
+        never copy them into the summary. When the template has no "## " heading, write \
+        what it asks for in the way it asks. Lines listed under "Marked as important" matter \
+        most, but never say that a line was marked.
+
+        Template:
+        \(template.instructions)
+        """
+    }
+
+    static func templateRules(_ template: SummaryTemplate) -> String {
+        """
+        You write the summary of a meeting from its transcript. \(people)
+
+        \(following(template))
+        """
+    }
+
+    static func templateAndActionRules(_ template: SummaryTemplate) -> String {
+        """
+        You write the notes for a meeting from its transcript. \(people)
+
+        Reply in exactly this form and nothing else:
+
+        SUMMARY
+        The summary, written from the template.
+
+        ACTIONS
+        - Me: one thing Me agreed to do, starting with the verb
+        - Them: one thing Them agreed to do, with the day or time when one was said
+
+        An action item is something a speaker said they will do after the meeting. The owner \
+        is the speaker who said it. One line for each action item, every one of them, under \
+        ACTIONS and only there. Write "- none" when there are none.
+
+        \(following(template))
+        """
+    }
+
+    static func templateJoinRules(_ template: SummaryTemplate) -> String {
+        """
+        These are summaries of the parts of one meeting, in order, each written from the same \
+        template. Write one summary of the whole meeting from them. Use only what they say.
+
+        \(following(template))
+        """
+    }
 
     static let people = """
         "Me" is the person these notes are for. "Them" is everyone else on the call. Use only \
@@ -177,6 +298,26 @@ public struct Summarizer: Sendable {
         }
         return (
             prose(rows[..<split].joined(separator: "\n")),
+            actions(in: rows[(split + 1)...].joined(separator: "\n"))
+        )
+    }
+
+    /// An answer in the SUMMARY and ACTIONS form whose summary has parts of its own. The
+    /// split is the last row that is only the word ACTIONS, so a template with an
+    /// "Action items" part of its own is not cut in two.
+    static func shapedNotes(
+        in answer: String, dropping names: [String], echoing template: String = ""
+    ) -> (text: String, actions: [ActionItem]) {
+        func word(_ row: String) -> String {
+            row.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "#*:_")))
+        }
+        // The form's own SUMMARY row is a label, not something the meeting said.
+        let rows = answer.components(separatedBy: .newlines).filter { word($0) != "SUMMARY" }
+        guard let split = rows.lastIndex(where: { word($0) == "ACTIONS" }) else {
+            return (SummaryText.shaped(rows.joined(separator: "\n"), dropping: names, echoing: template), [])
+        }
+        return (
+            SummaryText.shaped(rows[..<split].joined(separator: "\n"), dropping: names, echoing: template),
             actions(in: rows[(split + 1)...].joined(separator: "\n"))
         )
     }
