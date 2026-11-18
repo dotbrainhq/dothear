@@ -76,7 +76,7 @@ Yes. It listens to the Mac's sound and not to one meeting app, so any call you c
 
 ### Which languages does it transcribe?
 
-English and 24 other European languages, through the Parakeet models. Asian languages, Arabic and Hindi aren't covered.
+English and 24 other European languages, plus Japanese with its own model. Other Asian languages, Arabic and Hindi aren't covered.
 
 ### Is it free?
 
@@ -85,7 +85,7 @@ Yes. dotHear is free and open source, and you don't need an account.
 ## How it's built
 
 - **Native:** Swift and SwiftUI.
-- **Speech:** Parakeet Ultra by default, about 630 MB on disk, or the smaller Parakeet TDT v3 at about 490 MB. Both run on the Mac through FluidAudio.
+- **Speech:** four Parakeet models to pick from in Settings. Parakeet Ultra is the default, about 630 MB on disk. Parakeet v3 is a smaller download at about 490 MB. Parakeet Small is English only and the lightest at about 220 MB. Parakeet Japanese is about 600 MB. All of them run on the Mac through FluidAudio.
 - **Sound:** the microphone, plus a Core Audio process tap for what the Mac plays. That's why there's no audio driver to install.
 
 ## Build from source
