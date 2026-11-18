@@ -33,6 +33,8 @@ final class MeetingSession {
     private(set) var meeting: Meeting?
     /// Seconds since the meeting started.
     private(set) var elapsed: TimeInterval = 0
+    /// Which of the three menu bar frames fits the sound right now, 1 to 3.
+    private(set) var levelFrame = 2
     private(set) var problem: Problem?
     /// False when macOS does not let dotHear record what the Mac plays.
     private(set) var hearsThem = true
@@ -47,6 +49,7 @@ final class MeetingSession {
     private var loaded: ModelStore.Loaded?
     private let mic = MicCapture()
     private let tap = SystemTap()
+    private let meter = LevelMeter()
     private var themSink: AsyncStream<[Float]>.Continuation?
     private var isTapRunning = false
     /// Added to every Them time: the tap can join after the meeting started.
@@ -177,9 +180,23 @@ final class MeetingSession {
         let loaded = try await loadedModel()
         // Read at every start, so a word added between meetings counts in the next one.
         let transcriber = await loaded.transcriber(knowing: library.words)
-        let listener = Listener(transcriber: transcriber) { loaded.makeVoiceDetector() }
+        let names = SpeakerNaming.isOn ? SpeakerSightings() : nil
+        let listener = Listener(transcriber: transcriber, names: names) { loaded.makeVoiceDetector() }
+        let reading = names.map { names in
+            let log = SpeakerNaming.log
+            return Task.detached(priority: .utility) {
+                log?.started()
+                var note: (@Sendable (MeetReader.Look?, Duration) -> Void)?
+                if let log { note = { look, took in log.saw(look, took: took) } }
+                await MeetReader().follow(into: names, note: note)
+                log?.ended()
+            }
+        }
+        defer { reading?.cancel() }
 
-        let me = try mic.start()
+        let voice = try mic.start()
+        let (me, meSink) = AsyncStream<[Float]>.makeStream()
+        Task { await Self.pump(voice, into: meSink, meter: meter, thenEnds: true) }
         let (them, sink) = AsyncStream<[Float]>.makeStream()
         themSink = sink
         let started = Date.now
@@ -195,12 +212,22 @@ final class MeetingSession {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 elapsed = Date.now.timeIntervalSince(started)
+                showLevel()
                 if Int(elapsed * 4) % 8 == 0 { noteSystemAudioAccess() }
             }
         }
         for await line in listener.lines(me: me, them: them) { hear(line) }
         ticking.cancel()
         finish()
+    }
+
+    /// Steps the menu bar image with the sound. It holds still under Reduce Motion.
+    private func showLevel() {
+        let level = meter.take()
+        let frame =
+            NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            ? 2 : LevelMeter.frame(for: level)
+        if frame != levelFrame { levelFrame = frame }
     }
 
     private func hear(_ line: TranscriptLine) {
@@ -219,6 +246,7 @@ final class MeetingSession {
         isTapRunning = false
         themSink = nil
         hearsThem = true
+        levelFrame = 2
         themOffset = 0
         lastAutosave = .distantPast
         guard var done = meeting else { return phase = .idle }
@@ -346,7 +374,7 @@ final class MeetingSession {
         hearsThem = true
         isTapRunning = true
         themOffset = elapsed
-        Task { await Self.pump(stream, into: themSink) }
+        Task { await Self.pump(stream, into: themSink, meter: meter, thenEnds: false) }
     }
 
     /// A refused tap still runs, it just delivers silence. So the permission is the only
@@ -367,9 +395,14 @@ final class MeetingSession {
 
     @concurrent
     nonisolated private static func pump(
-        _ source: AsyncStream<[Float]>, into sink: AsyncStream<[Float]>.Continuation
+        _ source: AsyncStream<[Float]>, into sink: AsyncStream<[Float]>.Continuation,
+        meter: LevelMeter, thenEnds: Bool
     ) async {
-        for await chunk in source { sink.yield(chunk) }
+        for await chunk in source {
+            meter.heard(chunk)
+            sink.yield(chunk)
+        }
+        if thenEnds { sink.finish() }
     }
 
     // MARK: The offer
