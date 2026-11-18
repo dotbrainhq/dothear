@@ -121,6 +121,17 @@ struct AgentLocatorTests {
         #expect(await locator.findAll().map(\.kind) == [.codex])
     }
 
+    @Test func findsCodexInsideTheChatGPTAppWhenNothingElseHasIt() async {
+        let inApp = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
+        let missing = FakeProcess(ProcessOutcome(exitCode: 1, output: ""))
+        let onlyApp = AgentLocator(folders: ["/a"], isExecutable: { $0 == inApp }, process: missing)
+        #expect(await onlyApp.find(.codex)?.path == inApp)
+        #expect(await onlyApp.find(.claude) == nil)
+        let both = AgentLocator(
+            folders: ["/a"], isExecutable: { $0 == inApp || $0 == "/a/codex" }, process: missing)
+        #expect(await both.find(.codex)?.path == "/a/codex")
+    }
+
     @Test func theShellQuestionGetsPastAnAliasOrAFunction() async throws {
         let shell = try #require(["/bin/zsh", "/bin/bash"].first {
             FileManager.default.isExecutableFile(atPath: $0)

@@ -78,7 +78,17 @@ public struct AgentLocator: Sendable {
         let path = outcome.output.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .last { $0.hasPrefix("/") && $0.hasSuffix("/\(name)") && isExecutable($0) }
-        return path.map { AgentCLI(kind: kind, path: $0) }
+        if let path { return AgentCLI(kind: kind, path: path) }
+        // Last, so a copy the person installed themselves always wins.
+        return Self.insideApps(kind).first(where: isExecutable).map { AgentCLI(kind: kind, path: $0) }
+    }
+
+    /// Copies that ship inside another app. The ChatGPT app carries Codex, so some people
+    /// have it without ever installing the command.
+    static func insideApps(_ kind: AgentCLI.Kind) -> [String] {
+        guard kind == .codex else { return [] }
+        let inside = "ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
+        return ["/Applications/\(inside)", "\(NSHomeDirectory())/Applications/\(inside)"]
     }
 
     /// An alias or a function of the same name answers `command -v` with its own text, not
