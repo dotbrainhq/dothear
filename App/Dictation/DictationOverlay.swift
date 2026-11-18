@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The dictation pill's window. It floats over every app and never takes the keyboard,
+/// The dictation lamp's window. The window itself is clear, floats over every app and never takes the keyboard,
 /// so the caret stays where the words will be pasted.
 final class DictationOverlay {
     private var panel: NSPanel?
@@ -30,12 +30,11 @@ final class DictationOverlay {
         panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        // The pill draws its own shadow, shaped to its corners.
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        panel.contentView = NSHostingView(rootView: DictationPill(session: session))
+        panel.contentView = NSHostingView(rootView: DictationMark(session: session))
         return panel
     }
 }

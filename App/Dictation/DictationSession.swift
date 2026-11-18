@@ -60,6 +60,8 @@ final class DictationSession {
     /// Esc is dotHear's only while a dictation is being heard.
     private var escape: HotKeys.Hold?
     private var transcriber: (words: [String], made: any Transcriber)?
+    /// The speech model being set up while the person is still talking.
+    private var warming: Task<Void, Never>?
     #if DEBUG
         private var writesTo: URL?
         /// `-dictateOnShortcut YES`: the audio file stands in for the microphone, and the
@@ -140,6 +142,9 @@ final class DictationSession {
         plainBecause = nil
         pressedAt = .now
         phase = .listening(locked: false)
+        // Setting the model up takes about half a second the first time. Doing it now
+        // keeps that out of the wait after the key is let go, and costs nothing at rest.
+        warming = Task { _ = await voice() }
         overlay.show(self)
         escape = HotKeys.shared.hold(key: kVK_Escape, modifiers: 0) { [weak self] in
             self?.stop()
@@ -241,14 +246,21 @@ final class DictationSession {
 
     /// - Returns: What was said, or nil when the speech model is not there.
     private func words(in samples: [Float]) async -> String? {
+        await warming?.value
+        guard let voice = await voice() else { return nil }
+        return await Dictation.text(
+            from: samples, transcriber: voice.made, detector: voice.loaded.makeVoiceDetector())
+    }
+
+    /// The speech model and its transcriber, made once and again when the word list changes.
+    private func voice() async -> (loaded: ModelStore.Loaded, made: any Transcriber)? {
         guard let loaded = try? await meetings.loadedModel() else { return nil }
         let words = library.words
         if transcriber?.words != words {
             transcriber = (words, await loaded.transcriber(knowing: words))
         }
         guard let made = transcriber?.made else { return nil }
-        return await Dictation.text(
-            from: samples, transcriber: made, detector: loaded.makeVoiceDetector())
+        return (loaded, made)
     }
 
     /// The words the way the skill wants them. When the agent cannot be reached the exact
@@ -302,7 +314,7 @@ final class DictationSession {
         return said
     }
 
-    /// Leaves a result on the pill long enough to read, then takes the pill away.
+    /// Leaves a result on the mark long enough to read, then takes the mark away.
     private func show(_ result: Phase, for time: Duration) {
         phase = result
         overlay.show(self)
@@ -341,7 +353,7 @@ final class DictationSession {
 
     #if DEBUG
         /// `-dictate <audio file> -dictateOut <text file>` runs one dictation with nobody at
-        /// the keyboard: the pill listens for a few seconds, then the file's words are
+        /// the keyboard: the mark listens for a few seconds, then the file's words are
         /// written to the text file instead of being pasted into whatever app is in front.
         func rehearseIfAsked() {
             let defaults = UserDefaults.standard
