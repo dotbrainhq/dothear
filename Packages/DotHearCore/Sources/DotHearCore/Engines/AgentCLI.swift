@@ -100,11 +100,15 @@ public struct ProcessOutcome: Sendable, Equatable {
     public var exitCode: Int32
     public var output: String
     public var timedOut = false
+    /// The end of what the program wrote as errors. Kept apart from `output`, so a warning
+    /// never reads as part of the answer.
+    public var errors = ""
 
-    public init(exitCode: Int32, output: String, timedOut: Bool = false) {
+    public init(exitCode: Int32, output: String, timedOut: Bool = false, errors: String = "") {
         self.exitCode = exitCode
         self.output = output
         self.timedOut = timedOut
+        self.errors = errors
     }
 }
 
@@ -117,6 +121,11 @@ public protocol ProcessRunning: Sendable {
 
 /// Starts a real program, hands it `input`, and waits for what it prints.
 public struct SystemProcess: ProcessRunning {
+    /// How much of the program's error text is kept: the end holds the reason.
+    static let errorsKept = 2_000
+    /// Seconds a stopped program gets to tidy up before it is ended outright.
+    static let grace = 3.0
+
     public init() {}
 
     @concurrent
@@ -130,21 +139,39 @@ public struct SystemProcess: ProcessRunning {
         process.environment = environment
         process.currentDirectoryURL = folder
         let output = Pipe()
+        let errors = Pipe()
         let entry = Pipe()
         process.standardOutput = output
-        // A warning must never read as part of the answer.
-        process.standardError = FileHandle.nullDevice
+        process.standardError = errors
         process.standardInput = input == nil ? FileHandle.nullDevice : entry
         do { try process.run() } catch {
             return ProcessOutcome(exitCode: -1, output: "")
         }
-        if let input {
-            try? entry.fileHandleForWriting.write(contentsOf: Data(input.utf8))
-            try? entry.fileHandleForWriting.close()
+        // Both pipes are read while the program runs. One left unread fills up and the
+        // program waits on it for ever.
+        let errorReading = errors.fileHandleForReading
+        let errorText = Task.detached {
+            let data = (try? errorReading.readToEnd()) ?? Data()
+            return String(decoding: data.suffix(Self.errorsKept), as: UTF8.self)
         }
-        let watchdog = Task {
+        if let input {
+            // A long text is larger than the pipe holds, so it is handed over from the side.
+            let writing = entry.fileHandleForWriting
+            Task.detached {
+                try? writing.write(contentsOf: Data(input.utf8))
+                try? writing.close()
+            }
+        }
+        let pid = process.processIdentifier
+        let watchdog = Task.detached {
             try await Task.sleep(for: .seconds(timeout))
-            process.terminate()
+            // Listed before the program is told to stop: once it is gone its helpers
+            // belong to nobody and cannot be found again.
+            let family = [pid] + ProcessFamily.descendants(of: pid)
+            family.forEach { kill($0, SIGTERM) }
+            // Its own task: the program ending first must not cut the helpers' time short.
+            await Task { try? await Task.sleep(for: .seconds(Self.grace)) }.value
+            family.filter { kill($0, 0) == 0 }.forEach { kill($0, SIGKILL) }
             return true
         }
         // Reading to the end returns when the program closes its output, which is when it ends.
@@ -154,6 +181,24 @@ public struct SystemProcess: ProcessRunning {
         let timedOut = (try? await watchdog.value) ?? false
         return ProcessOutcome(
             exitCode: process.terminationStatus, output: String(decoding: data, as: UTF8.self),
-            timedOut: timedOut)
+            timedOut: timedOut, errors: await errorText.value)
+    }
+}
+
+/// The programs a program started, and the ones those started.
+enum ProcessFamily {
+    static func descendants(of parent: pid_t) -> [pid_t] {
+        var found: [pid_t] = []
+        var waiting = [parent]
+        while let next = waiting.popLast(), found.count < 500 {
+            var children = [pid_t](repeating: 0, count: 256)
+            let size = Int32(children.count * MemoryLayout<pid_t>.size)
+            let count = Int(proc_listchildpids(next, &children, size))
+            guard count > 0 else { continue }
+            let real = children.prefix(min(count, children.count)).filter { $0 > 0 }
+            found += real
+            waiting += real
+        }
+        return found
     }
 }

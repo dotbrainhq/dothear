@@ -198,7 +198,13 @@ final class DictationSession {
         do {
             return try await rewriter.rewrite(said, with: skill)
         } catch {
-            plainBecause = "\(agent) did not answer"
+            plainBecause =
+                switch (error as? Rewriter.Failed)?.reason {
+                case .notSignedIn: "Not signed in to \(agent)"
+                case .limitReached: "Usage limit reached on \(agent)"
+                case .tookTooLong: "No answer from \(agent) in time"
+                default: "\(agent) did not answer"
+                }
             return said
         }
     }

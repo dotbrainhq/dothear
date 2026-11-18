@@ -286,7 +286,17 @@ final class Skills {
             trial = .failed(
                 rewriter.sendsTo == nil
                     ? "The local model could not write this. Try again."
-                    : "\(rewriter.name) did not answer. Check that it is signed in and online.")
+                    : Self.trialTrouble(
+                        with: rewriter.name, reason: (error as? Rewriter.Failed)?.reason ?? .noAnswer))
+        }
+    }
+
+    static func trialTrouble(with name: String, reason: Rewriter.Failed.Reason) -> String {
+        switch reason {
+        case .notSignedIn: "\(name) is not signed in. Sign in to it in Terminal, then try again."
+        case .limitReached: "\(name) has reached its usage limit. Try again later."
+        case .tookTooLong: "\(name) took too long. Check that this Mac is online."
+        case .tooLong, .noAnswer: "\(name) did not answer. Check that it is signed in and online."
         }
     }
 

@@ -3,7 +3,31 @@ import Foundation
 /// Writes through the person's own agent. This is the one place text leaves the Mac, and
 /// only when the person chose an agent as the writer.
 public struct Rewriter: Writing {
-    public struct Failed: Error, Equatable {}
+    public struct Failed: Error, Equatable {
+        public enum Reason: Sendable, Equatable {
+            case noAnswer, notSignedIn, limitReached, tooLong, tookTooLong
+        }
+
+        public var reason: Reason
+
+        public init(_ reason: Reason = .noAnswer) { self.reason = reason }
+
+        /// Why an agent gave up, read from what it printed. The phrases are the tools' own.
+        static func reason(in said: String) -> Reason {
+            let said = said.lowercased()
+            func has(_ phrases: String...) -> Bool { phrases.contains { said.contains($0) } }
+            if has("not logged in", "login required", "please login", "please log in",
+                "invalid api key", "unauthorized")
+            { return .notSignedIn }
+            if has("usage limit", "hit your limit", "session limit", "weekly limit", "rate limit",
+                "quota", "overloaded")
+            { return .limitReached }
+            if has("prompt is too long", "context_length_exceeded", "conversation too long",
+                "context window")
+            { return .tooLong }
+            return .noAnswer
+        }
+    }
 
     public let cli: AgentCLI
     let process: any ProcessRunning
@@ -52,9 +76,13 @@ public struct Rewriter: Writing {
         let outcome = await process.run(
             executable: cli.path, arguments: arguments, input: input, environment: environment,
             folder: workFolder, timeout: text.count > 4_000 ? 240 : 60)
-        guard outcome.exitCode == 0, !outcome.timedOut else { throw Failed() }
+        guard !outcome.timedOut else { throw Failed(.tookTooLong) }
+        let said = outcome.errors + "\n" + outcome.output
+        guard outcome.exitCode == 0 else { throw Failed(Failed.reason(in: said)) }
         let answer = (try? String(contentsOf: answerFile, encoding: .utf8)) ?? outcome.output
-        guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failed() }
+        guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw Failed(Failed.reason(in: outcome.errors))
+        }
         return answer
     }
 

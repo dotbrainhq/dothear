@@ -143,17 +143,30 @@ final class Library {
                 fresh.summary = summary
                 write(fresh, over: url, failing: "The summary could not be saved.", keepingSelection: true)
             } catch {
-                summaryTrouble[url] = Self.trouble(with: writer.name, byAgent: writer.sendsTo != nil)
+                summaryTrouble[url] = Self.trouble(
+                    with: writer.name, byAgent: writer.sendsTo != nil,
+                    reason: (error as? Rewriter.Failed)?.reason ?? .noAnswer)
             }
         }
     }
 
-    static func trouble(with name: String, byAgent: Bool) -> SummaryTrouble {
-        byAgent
+    static func trouble(
+        with name: String, byAgent: Bool, reason: Rewriter.Failed.Reason = .noAnswer
+    ) -> SummaryTrouble {
+        let saved = "Your transcript is saved and complete."
+        let (cause, advice) =
+            switch reason {
+            case .notSignedIn:
+                ("\(name) is not signed in", " Sign in to \(name) in Terminal, then try again.")
+            case .limitReached: ("\(name) has reached its usage limit", " Try again later.")
+            case .tooLong: ("This meeting is too long for \(name)", "")
+            case .tookTooLong:
+                ("\(name) took too long", " Check that this Mac is online, then try again.")
+            case .noAnswer: ("\(name) did not answer", " Check that \(name) is signed in and online.")
+            }
+        return byAgent
             ? SummaryTrouble(
-                title: "\(name) did not answer, so there is no summary yet",
-                text: "Your transcript is saved and complete. Check that \(name) is signed in and online.",
-                byAgent: true)
+                title: "\(cause), so there is no summary yet", text: saved + advice, byAgent: true)
             : SummaryTrouble(
                 title: "The summary was not written",
                 text: "The local model could not write it. Your transcript is saved and complete.",
@@ -161,12 +174,18 @@ final class Library {
     }
 
     #if DEBUG
-        /// `-summaryTrouble agent|local` draws the block without asking any writer.
+        /// `-summaryTrouble agent|local|notSignedIn|limit|tooLong|slow` draws the block without
+        /// asking any writer.
         func rehearseSummaryTrouble() {
             guard let kind = UserDefaults.standard.string(forKey: "summaryTrouble"),
                 let url = selection
             else { return }
-            summaryTrouble[url] = Self.trouble(with: "Claude Code", byAgent: kind == "agent")
+            let reasons: [String: Rewriter.Failed.Reason] = [
+                "notSignedIn": .notSignedIn, "limit": .limitReached, "tooLong": .tooLong,
+                "slow": .tookTooLong,
+            ]
+            summaryTrouble[url] = Self.trouble(
+                with: "Claude Code", byAgent: kind != "local", reason: reasons[kind] ?? .noAnswer)
         }
     #endif
 

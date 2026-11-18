@@ -61,6 +61,33 @@ struct RewriterTests {
         }
     }
 
+    @Test func aFailureCarriesTheToolsOwnReason() async {
+        let cases: [(ProcessOutcome, Rewriter.Failed.Reason)] = [
+            (ProcessOutcome(exitCode: 1, output: "Not logged in · Please run /login"), .notSignedIn),
+            (
+                ProcessOutcome(
+                    exitCode: 1, output: "",
+                    errors: "ERROR: unexpected status 401 Unauthorized: Missing bearer"),
+                .notSignedIn
+            ),
+            (ProcessOutcome(exitCode: 1, output: "", errors: "You've hit your usage limit."), .limitReached),
+            (ProcessOutcome(exitCode: 1, output: "Prompt is too long"), .tooLong),
+            (ProcessOutcome(exitCode: 1, output: "", errors: "boom"), .noAnswer),
+            (ProcessOutcome(exitCode: 0, output: "Thanks.", timedOut: true), .tookTooLong),
+        ]
+        for (outcome, reason) in cases {
+            await #expect(throws: Rewriter.Failed(reason)) {
+                try await rewriter(.codex, FakeProcess(outcome)).rewrite("x", with: skill)
+            }
+        }
+    }
+
+    @Test func aGoodAnswerThatNamesALimitIsStillAnAnswer() async throws {
+        let process = FakeProcess(ProcessOutcome(exitCode: 0, output: "We hit the usage limit twice."))
+        #expect(try await rewriter(.claude, process).rewrite("x", with: skill)
+            == "We hit the usage limit twice.")
+    }
+
     @Test func stripsFencesAndQuotesAroundTheAnswer() {
         #expect(Rewriter.clean("```\nHi there.\n```") == "Hi there.")
         #expect(Rewriter.clean("```text\nHi there.\n```\n") == "Hi there.")
@@ -99,5 +126,38 @@ struct AgentLocatorTests {
                 input: nil, environment: ["PATH": "/bin:/usr/bin"], folder: nil, timeout: 4)
             #expect(outcome.output.trimmingCharacters(in: .whitespacesAndNewlines) == "/bin/ls")
         }
+    }
+}
+
+struct SystemProcessTests {
+    private func run(_ script: String, input: String? = nil, timeout: TimeInterval = 10) async
+        -> ProcessOutcome
+    {
+        await SystemProcess().run(
+            executable: "/bin/sh", arguments: ["-c", script], input: input,
+            environment: ["PATH": "/bin:/usr/bin"], folder: nil, timeout: timeout)
+    }
+
+    @Test func keepsErrorsApartFromTheAnswer() async {
+        let outcome = await run("echo answer; echo 'Not logged in' >&2; exit 3")
+        #expect(outcome.exitCode == 3)
+        #expect(outcome.output == "answer\n")
+        #expect(outcome.errors == "Not logged in\n")
+    }
+
+    @Test func aLongTextAndLoudErrorsDoNotJamThePipes() async {
+        let text = String(repeating: "word ", count: 60_000)
+        let outcome = await run("yes error | head -c 300000 >&2; cat", input: text)
+        #expect(outcome.output == text)
+        #expect(outcome.errors.count == SystemProcess.errorsKept)
+    }
+
+    @Test func aTimeoutStopsTheHelpersToo() async {
+        // An odd length nobody else sleeps for, so the helper can be looked up by it.
+        let nap = "71.\(Int.random(in: 100_000...999_999))"
+        let outcome = await run("sleep \(nap) & sleep \(nap); wait", timeout: 1)
+        #expect(outcome.timedOut)
+        let left = await run("pgrep -f 'sleep \(nap)' | wc -l")
+        #expect(left.output.trimmingCharacters(in: .whitespacesAndNewlines) == "0")
     }
 }
