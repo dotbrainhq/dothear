@@ -357,6 +357,27 @@ final class DictationSession {
         /// written to the text file instead of being pasted into whatever app is in front.
         func rehearseIfAsked() {
             let defaults = UserDefaults.standard
+            // `-dictateShow writing` holds the lamp in one state so it can be looked at:
+            // listening, locked, writing, pasted, plain, copied, nothing, stopped or blocked.
+            if let state = defaults.string(forKey: "dictateShow") {
+                skill = skills.skill(appName: defaults.string(forKey: "dictateApp"), bundleID: nil)
+                levels = [0.2, 0.55, 0.8, 0.4, 0.65, 0.25]
+                switch state {
+                case "listening": phase = .listening(locked: false)
+                case "locked": phase = .listening(locked: true)
+                case "writing": phase = .writing
+                case "plain":
+                    plainBecause = "No writer is chosen for Polish"
+                    phase = .pasted
+                case "copied": phase = .copied
+                case "nothing": phase = .nothingHeard
+                case "stopped": phase = .stopped
+                case "blocked": phase = .cannotListen("The microphone is off for dotHear")
+                default: phase = .pasted
+                }
+                overlay.show(self)
+                return
+            }
             guard let audio = defaults.string(forKey: "dictate"),
                 let out = defaults.string(forKey: "dictateOut"),
                 let heard = try? SpeechAudio.samples(fromFile: URL(fileURLWithPath: audio))
