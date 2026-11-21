@@ -28,9 +28,15 @@ func fail(_ message: String) -> Never {
     exit(1)
 }
 
-func emit<T: Encodable>(_ value: T, _ text: () -> String) {
+/// Prints an answer the way the person's choices allow: with personal data swapped when
+/// they asked for that in Settings, Privacy.
+func emit<T: Encodable>(_ value: T, to access: AgentAccess, _ text: () -> String) {
     if asJSON {
-        FileHandle.standardOutput.write(MeetingTools.json(value, pretty: true) + Data("\n".utf8))
+        let answer = MeetingTools.shown(MeetingTools.json(value, pretty: true), to: access, pretty: true)
+        FileHandle.standardOutput.write(answer + Data("\n".utf8))
+    } else if access.removesPersonalData {
+        var personal = PersonalData()
+        print(personal.hide(text()))
     } else {
         print(text())
     }
@@ -51,6 +57,14 @@ func access() -> AgentAccess {
     return AgentAccess()
 }
 
+/// The choices, once reading is allowed. The command cannot tell a person from an agent
+/// with a shell, so list, show and search stop where `dothear mcp` stops.
+func allowed() -> AgentAccess {
+    let choices = access()
+    if let refusal = choices.refusal { fail(refusal) }
+    return choices
+}
+
 /// The connections list the app shows. A scratch set of choices can name a scratch list.
 func connections() -> ConnectionLog {
     #if DEBUG
@@ -63,6 +77,10 @@ func connections() -> ConnectionLog {
     return ConnectionLog()
 }
 
+if let stray = arguments.first(where: { $0.hasPrefix("--") && !["--json", "--version"].contains($0) }) {
+    fail("Unknown option \"\(stray)\". Run dothear help.")
+}
+
 switch words.first {
 case nil where arguments.contains("--version"):
     print("dothear \(version())")
@@ -71,15 +89,17 @@ case nil, "help":
     print(help)
 
 case "list":
-    let listing = MeetingReader(folder: access().folder).list()
-    emit(listing) { MeetingReader.text(for: listing) }
+    let choices = allowed()
+    let listing = MeetingReader(folder: choices.folder).list()
+    emit(listing, to: choices) { MeetingReader.text(for: listing) }
 
 case "show":
     guard words.count > 1 else { fail("Which meeting? For example: dothear show latest") }
+    let choices = allowed()
     do {
-        let page = try MeetingReader(folder: access().folder)
+        let page = try MeetingReader(folder: choices.folder)
             .meeting(named: words.dropFirst().joined(separator: " "))
-        emit(page) { MeetingReader.text(for: page) }
+        emit(page, to: choices) { MeetingReader.text(for: page) }
     } catch {
         fail("\(error)")
     }
@@ -87,8 +107,9 @@ case "show":
 case "search":
     guard words.count > 1 else { fail("Search for what? For example: dothear search pricing") }
     let query = words.dropFirst().joined(separator: " ")
-    let found = MeetingReader(folder: access().folder).search(query)
-    emit(found) { MeetingReader.text(for: found, query: query) }
+    let choices = allowed()
+    let found = MeetingReader(folder: choices.folder).search(query)
+    emit(found, to: choices) { MeetingReader.text(for: found, query: query) }
 
 case "mcp":
     // stdio: requests on standard input, one per line; replies on standard output, one per line.

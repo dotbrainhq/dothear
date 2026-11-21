@@ -159,7 +159,7 @@ public struct PrivateWriter: Writing {
 extension PersonalData {
     /// JSON for an agent with every piece of text swapped. Ids stay, so the agent can still
     /// ask for a meeting by the id it was given. Nothing comes back, so nothing is restored.
-    public static func hidden(inJSON data: Data) -> Data {
+    public static func hidden(inJSON data: Data, pretty: Bool = false) -> Data {
         guard let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
         else { return data }
         var personal = PersonalData()
@@ -176,8 +176,8 @@ extension PersonalData {
             }
         }
         let changed = walk(object, key: nil)
-        return (try? JSONSerialization.data(
-            withJSONObject: changed, options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed]))
-            ?? data
+        var options: JSONSerialization.WritingOptions = [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed]
+        if pretty { options.insert(.prettyPrinted) }
+        return (try? JSONSerialization.data(withJSONObject: changed, options: options)) ?? data
     }
 }

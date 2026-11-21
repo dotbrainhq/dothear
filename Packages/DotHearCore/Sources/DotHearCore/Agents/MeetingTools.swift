@@ -56,8 +56,8 @@ public enum MeetingTools {
 
     /// What an agent is handed: as saved, or with personal data swapped when the person
     /// asked for that in Settings, Privacy.
-    static func shown(_ answer: Data, to access: AgentAccess) -> Data {
-        access.removesPersonalData ? PersonalData.hidden(inJSON: answer) : answer
+    public static func shown(_ answer: Data, to access: AgentAccess, pretty: Bool = false) -> Data {
+        access.removesPersonalData ? PersonalData.hidden(inJSON: answer, pretty: pretty) : answer
     }
 
     public static func json<T: Encodable>(_ value: T, pretty: Bool = false) -> Data {
