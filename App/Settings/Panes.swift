@@ -233,6 +233,8 @@ struct SpeechPane: View {
     @State private var download = SpeechDownload()
     /// Bumped after a download so the rows read the disk again.
     @State private var looked = 0
+    /// The model a Remove could not take off the disk, so the row can say so.
+    @State private var notRemoved: SpeechModel?
     @Environment(Questions.self) private var questions
 
     private var chosen: SpeechModel { SpeechModel(rawValue: stored) ?? .current() }
@@ -287,6 +289,9 @@ struct SpeechPane: View {
                         .disabled(session.meeting != nil)
                         .padding(.top, 6)
                     }
+                    if notRemoved == model, isHere {
+                        SettingsNote("\(model.name) could not be removed. It is still on this Mac.")
+                    }
                     if model == .whisper, isHere { whisperLanguage }
                 }
                 .id("\(model.rawValue) \(looked)")
@@ -336,7 +341,12 @@ struct SpeechPane: View {
                 "This frees \(model.approximateBytes / 1_000_000) MB. You can download it again at any time.",
             action: "Remove"
         ) {
-            try? ModelStore(model: model).delete()
+            do {
+                try ModelStore(model: model).delete()
+                if notRemoved == model { notRemoved = nil }
+            } catch {
+                notRemoved = model
+            }
             looked += 1
             session.speechModelChanged()
         }
@@ -368,6 +378,7 @@ struct WordsPane: View {
     @State private var text = ""
     @State private var saved = ""
     @State private var hasWordModel = ModelStore().isWordModelDownloaded
+    @State private var wordModelNotRemoved = false
 
     private var count: Int { WordList.words(in: text).count }
 
@@ -431,7 +442,12 @@ struct WordsPane: View {
                             "This frees \(ModelStore.approximateWordModelBytes / 1_000_000) MB. Your word list stays, but it is not used until you download the model again.",
                         action: "Remove"
                     ) {
-                        try? ModelStore().deleteWordModel()
+                        do {
+                            try ModelStore().deleteWordModel()
+                            wordModelNotRemoved = false
+                        } catch {
+                            wordModelNotRemoved = true
+                        }
                         hasWordModel = ModelStore().isWordModelDownloaded
                     }
                 } label: {
@@ -439,6 +455,9 @@ struct WordsPane: View {
                 }
                 .buttonStyle(LineButtonStyle())
                 .disabled(session.meeting != nil)
+                if wordModelNotRemoved {
+                    SettingsNote("The word model could not be removed. It is still on this Mac.")
+                }
             } else {
                 SettingsNote(
                     library.wordModel == .failed
