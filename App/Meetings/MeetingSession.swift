@@ -230,6 +230,7 @@ final class MeetingSession {
             source: callApp)
         // Written once, here. The calendar is not read again for this meeting.
         meeting?.attendees = event?.guests ?? []
+        meeting?.leavesOutFillers = UserDefaults.standard.bool(forKey: Fillers.key)
         elapsed = 0
         savedURL = nil
         connectSystemAudio()

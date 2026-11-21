@@ -15,6 +15,10 @@ public struct Meeting: Sendable, Equatable {
     public private(set) var marked: Set<TranscriptLine.ID>
     /// Lines the person named themselves. What they typed outlasts anything heard later.
     private var namedByHand: Set<TranscriptLine.ID> = []
+    /// True when uh, um and the like are left out as lines are heard. Not saved.
+    public var leavesOutFillers = false
+    /// A mark on a line that was left out, waiting for the next line.
+    private var markWaits = false
     /// Nil until a writer has been asked for one.
     public var summary: MeetingSummary?
 
@@ -44,6 +48,19 @@ public struct Meeting: Sendable, Equatable {
     /// On speakers the microphone hears the call too, so what Them said comes back as a Me
     /// line. That line is left out, whichever of the two arrives first.
     public mutating func hear(_ line: TranscriptLine) {
+        var line = line
+        if leavesOutFillers {
+            let earlier = lines.last { $0.id != line.id && $0.start <= line.start }
+            let sample = (lines.suffix(6).filter { $0.id != line.id }.map(\.text) + [line.text])
+                .joined(separator: " ")
+            if Fillers.isEnglish(sample) {
+                let asked = earlier?.text.hasSuffix("?") ?? false
+                guard let kept = Fillers.clean(line.text, afterQuestion: asked) else {
+                    return leaveOut(line.id)
+                }
+                line.text = kept
+            }
+        }
         if line.speaker == .me, let source = Echo.source(of: line, in: lines) {
             drop(line.id, markInstead: source)
             return
@@ -61,7 +78,17 @@ public struct Meeting: Sendable, Equatable {
         if marked.remove(id) != nil { marked.insert(source) }
     }
 
+    /// A line that held only sounds is not kept. A mark on it moves to the next line.
+    private mutating func leaveOut(_ id: TranscriptLine.ID) {
+        lines.removeAll { $0.id == id }
+        if marked.remove(id) != nil { markWaits = true }
+    }
+
     private mutating func place(_ line: TranscriptLine) {
+        if markWaits, !lines.contains(where: { $0.id == line.id }) {
+            marked.insert(line.id)
+            markWaits = false
+        }
         if let index = lines.lastIndex(where: { $0.id == line.id }) {
             var line = line
             if namedByHand.contains(line.id) { line.name = lines[index].name }
@@ -124,6 +151,8 @@ public struct Meeting: Sendable, Equatable {
     /// clocks, so a long line can land after a short one that started later.
     public mutating func settle() {
         lines.sort { $0.start < $1.start }
+        if markWaits, let last = lines.last { marked.insert(last.id) }
+        markWaits = false
     }
 
     // MARK: Reading

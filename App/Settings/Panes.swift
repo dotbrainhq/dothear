@@ -49,7 +49,41 @@ struct GeneralPane: View {
             }
         }
         SpeakerNamesGroup()
+        FillerSoundsGroup()
         if updates.isOffered { UpdatesGroup() }
+    }
+}
+
+/// The switch that leaves uh and um out of what dotHear writes down.
+private struct FillerSoundsGroup: View {
+    @AppStorage(Fillers.key) private var isOn = false
+
+    var body: some View {
+        SettingsGroup(title: "Transcripts", about: "How your words read once they are written down.") {
+            Toggle(isOn: $isOn) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Leave out filler sounds")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Tokens.ink)
+                    Text(
+                        "Sounds such as uh, um and ah are not written into meeting transcripts or dictation. Every word stays as it was said."
+                    )
+                    .font(Tokens.small)
+                    .foregroundStyle(Tokens.ink2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .tint(Tokens.ink)
+            .padding(12)
+            .background(Tokens.raised, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Tokens.line, lineWidth: 1))
+            if isOn {
+                SettingsNote("Counts from the next meeting and the next dictation, so meetings already saved keep their text.")
+            }
+        }
     }
 }
 

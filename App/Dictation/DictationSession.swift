@@ -223,9 +223,10 @@ final class DictationSession {
                 }
             }
         #endif
-        guard let said = await words(in: samples) else {
+        guard let heard = await words(in: samples) else {
             return show(.cannotListen("The speech model is missing"), for: .seconds(4))
         }
+        let said = Self.withoutFillers(heard)
         guard !said.isEmpty else { return show(.nothingHeard, for: .seconds(3)) }
         let text = await shaped(said)
         last = LastDictation(
@@ -265,6 +266,12 @@ final class DictationSession {
 
     /// The words the way the skill wants them. When the agent cannot be reached the exact
     /// words are kept: a dictation is never lost to a rewrite.
+    /// What was said without uh and um, when Settings asks for that and the words are English.
+    private static func withoutFillers(_ said: String) -> String {
+        guard UserDefaults.standard.bool(forKey: Fillers.key), Fillers.isEnglish(said) else { return said }
+        return Fillers.clean(said) ?? ""
+    }
+
     private func shaped(_ said: String) async -> String {
         guard skill.rewrites else { return said }
         guard let rewriter = skills.rewriter else {
@@ -307,7 +314,7 @@ final class DictationSession {
         mic?.stop()
         mic = nil
         await hearing?.value
-        let said = await words(in: samples)
+        let said = await words(in: samples).map(Self.withoutFillers)
         samples = []
         isTest = false
         phase = .idle
