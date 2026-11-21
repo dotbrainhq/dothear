@@ -39,7 +39,7 @@ final class Skills {
         case failed(String)
     }
 
-    let store: SkillStore
+    private(set) var store: SkillStore
     /// What a summary holds. Kept here because the one writer above writes those too.
     let templates = Templates()
     private(set) var own: [Skill] = []
@@ -94,7 +94,7 @@ final class Skills {
 
     init() {
         let defaults = UserDefaults.standard
-        var folder = MeetingStore.defaultFolder.appending(path: "Skills", directoryHint: .isDirectory)
+        var folder = Library.companion("Skills", of: Library.chosenFolder)
         #if DEBUG
             // `-skillsFolder <path>` keeps a check away from the person's own skills.
             if let path = defaults.string(forKey: "skillsFolder") {
@@ -166,6 +166,17 @@ final class Skills {
 
     func skill(appName: String?, bundleID: String?) -> Skill {
         Skill.pick(from: own, appName: appName, bundleID: bundleID, fallback: everywhere)
+    }
+
+    /// The meetings folder changed, and skills and templates live beside the meetings.
+    func follow(_ meetings: URL) {
+        templates.follow(meetings)
+        #if DEBUG
+            if UserDefaults.standard.string(forKey: "skillsFolder") != nil { return reload() }
+        #endif
+        store = SkillStore(folder: Library.companion("Skills", of: meetings, from: store.folder))
+        isEditing = false
+        reload()
     }
 
     /// Reads the folder again: the files can be edited in any other app.

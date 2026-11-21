@@ -7,7 +7,7 @@ import SwiftUI
 final class Templates {
     static let everyKey = "summaryTemplate"
 
-    let store: TemplateStore
+    private(set) var store: TemplateStore
     private(set) var own: [SummaryTemplate] = []
     /// True while the main window shows templates.
     var isShown = false
@@ -23,7 +23,7 @@ final class Templates {
 
     init() {
         let defaults = UserDefaults.standard
-        var folder = MeetingStore.defaultFolder.appending(path: "Templates", directoryHint: .isDirectory)
+        var folder = Library.companion("Templates", of: Library.chosenFolder)
         #if DEBUG
             // `-templatesFolder <path>` keeps a check away from the person's own templates.
             if let path = defaults.string(forKey: "templatesFolder") {
@@ -55,6 +55,16 @@ final class Templates {
     func template(named name: String?) -> SummaryTemplate? {
         guard let name else { return nil }
         return all.first { $0.name == name }
+    }
+
+    /// The meetings folder changed, and templates live beside the meetings.
+    func follow(_ meetings: URL) {
+        #if DEBUG
+            if UserDefaults.standard.string(forKey: "templatesFolder") != nil { return }
+        #endif
+        store = TemplateStore(folder: Library.companion("Templates", of: meetings, from: store.folder))
+        isEditing = false
+        reload()
     }
 
     /// Reads the folder again: the files can be edited in any other app.

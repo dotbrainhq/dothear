@@ -35,12 +35,35 @@ final class Library {
         didSet { keepSelectionInView() }
     }
 
+    /// Told the new folder when the person picks another one for their meetings.
+    var onFolderChanged: ((URL) -> Void)?
+
     init() {
-        let chosen = UserDefaults.standard.string(forKey: Self.folderKey)
-        store = MeetingStore(
-            folder: chosen.map { URL(filePath: $0, directoryHint: .isDirectory) }
-                ?? MeetingStore.defaultFolder)
+        store = MeetingStore(folder: Self.chosenFolder)
         reload()
+    }
+
+    /// The meetings folder the person picked, or the one in Documents until they pick.
+    static var chosenFolder: URL {
+        UserDefaults.standard.string(forKey: folderKey)
+            .map { URL(filePath: $0, directoryHint: .isDirectory) } ?? MeetingStore.defaultFolder
+    }
+
+    /// Where skills or templates are kept: in a folder of that name beside the meetings.
+    /// When the meetings folder has none yet, the files from the earlier place are copied
+    /// in. Nothing is moved or removed, and a copy that fails just leaves the folder empty.
+    static func companion(_ name: String, of meetings: URL, from earlier: URL? = nil) -> URL {
+        let folder = meetings.appending(path: name, directoryHint: .isDirectory)
+        let files = FileManager.default
+        let source =
+            earlier ?? MeetingStore.defaultFolder.appending(path: name, directoryHint: .isDirectory)
+        if source.standardizedFileURL != folder.standardizedFileURL,
+            !files.fileExists(atPath: folder.path), files.fileExists(atPath: source.path)
+        {
+            try? files.createDirectory(at: meetings, withIntermediateDirectories: true)
+            try? files.copyItem(at: source, to: folder)
+        }
+        return folder
     }
 
     /// The meetings the search lets through: a match in the title or in anything said.
@@ -124,6 +147,7 @@ final class Library {
         store = MeetingStore(folder: folder)
         selection = nil
         reload()
+        onFolderChanged?(folder)
     }
 
     func showFolder() {

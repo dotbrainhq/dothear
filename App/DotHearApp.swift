@@ -23,6 +23,7 @@ struct DotHearApp: App {
         _session = State(initialValue: session)
         let skills = Skills()
         _skills = State(initialValue: skills)
+        library.onFolderChanged = { skills.follow($0) }
         let agenda = Agenda()
         _agenda = State(initialValue: agenda)
         _updates = State(
