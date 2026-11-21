@@ -49,25 +49,62 @@ fi
 
 step() { print "\n== $1" }
 
-step "Build $version ($build) with $identity"
+step "Run the tests"
 mkdir -p $out
+# swift test rewrites the package's pins, so they are kept and put back.
+pins=Packages/DotHearCore/Package.resolved
+kept=$(mktemp -t dothear-pins)
+cp $pins $kept
+swift test --package-path Packages/DotHearCore >$out/test.log 2>&1 && passed=true || passed=false
+cp $kept $pins
+tail -1 $out/test.log
+$passed || { print -u2 "The tests failed, so nothing was built. Full log: $out/test.log"; exit 1 }
+
+step "Build $version ($build) with $identity"
 xcodegen generate >/dev/null
 # A release never carries get-task-allow: Apple's notary refuses it.
 xcodebuild -project dotHear.xcodeproj -scheme dotHear -configuration Release -derivedDataPath $derived \
     MARKETING_VERSION=$version CURRENT_PROJECT_VERSION=$build \
     CODE_SIGN_IDENTITY=$identity DEVELOPMENT_TEAM=$team CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
     OTHER_CODE_SIGN_FLAGS=--timestamp \
-    clean build 2>&1 | grep -E "error:|warning: .*sign|BUILD (SUCCEEDED|FAILED)" || true
+    clean build >$out/build.log 2>&1 || {
+        grep -E "error:" $out/build.log | head -20 >&2 || true
+        print -u2 "The build failed. Full log: $out/build.log"
+        exit 1
+    }
+grep -E "warning: .*sign" $out/build.log || true
 [[ -d $app ]] || { print -u2 "The build did not produce dotHear.app."; exit 1 }
+
+step "Sign Sparkle's helpers"
+# A build that is not an archive leaves these four signed ad hoc, which the notary refuses.
+# Inside out, the way Sparkle's own guide gives it, then the app again over the new seals.
+sparkle=$app/Contents/Frameworks/Sparkle.framework
+if [[ -d $sparkle ]]; then
+    codesign --force --sign $identity --options runtime --timestamp $sparkle/Versions/B/XPCServices/Installer.xpc
+    codesign --force --sign $identity --options runtime --timestamp --preserve-metadata=entitlements \
+        $sparkle/Versions/B/XPCServices/Downloader.xpc
+    codesign --force --sign $identity --options runtime --timestamp $sparkle/Versions/B/Autoupdate
+    codesign --force --sign $identity --options runtime --timestamp $sparkle/Versions/B/Updater.app
+    codesign --force --sign $identity --options runtime --timestamp $sparkle
+    codesign --force --sign $identity --options runtime --timestamp \
+        --preserve-metadata=entitlements,identifier $app
+fi
 
 step "Check the signature"
 codesign --verify --deep --strict --verbose=2 $app 2>&1 | tail -2
-for part in $app/Contents/MacOS/*; do
+# Every program in the app, the ones inside Sparkle too.
+checked=0
+for part in $app/**/*(.x); do
+    [[ $(file -b $part) == *Mach-O* ]] || continue
     details=$(codesign -dv $part 2>&1)
     [[ $details == *"TeamIdentifier=$team"* ]] || { print -u2 "Not signed by team $team: $part"; exit 1 }
+    [[ $details == *"(runtime)"* ]] || { print -u2 "No hardened runtime: $part"; exit 1 }
+    [[ $details == *"Timestamp="* ]] || { print -u2 "No signing timestamp: $part"; exit 1 }
     entitlements=$(codesign -d --entitlements - $part 2>/dev/null) || { print -u2 "Can't read the signature: $part"; exit 1 }
     if [[ $entitlements == *get-task-allow* ]]; then print -u2 "Still has get-task-allow: $part"; exit 1; fi
+    checked=$((checked + 1))
 done
+print "$checked programs signed by team $team"
 
 notarize_file() {
     xcrun notarytool submit $1 --keychain-profile $profile --wait --timeout 30m | tee $out/notary-${1:t}.log | tail -3
@@ -97,9 +134,11 @@ if $notarize; then
     spctl --assess --type open --context context:primary-signature --verbose=2 $dmg
 fi
 
-# Updates, not set up yet. Once the feed is hosted and the update key exists, this is the
-# place to sign the DMG for the feed and write its appcast entry. Until then SUFeedURL and
-# SUPublicEDKey in project.yml stay empty and the app makes no update check.
+# Not in this script yet, because each needs something that does not exist yet:
+#   - the update feed: sign the DMG with Sparkle's sign_update and write its appcast entry.
+#     Needs the update key in the Keychain and a place to host the feed. Until then SUFeedURL
+#     and SUPublicEDKey in project.yml stay empty and the app makes no update check.
+#   - the upload of the DMG, and the git tag for the version. Needs the hosting.
 
 step "Done"
 print "DMG: $dmg ($(du -h $dmg | cut -f1))"
