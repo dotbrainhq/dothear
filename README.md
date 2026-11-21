@@ -15,6 +15,7 @@ What gets said in a meeting was meant for the people in it. dotHear treats it th
 - **No bot in the call:** it listens to your microphone and to the sound your Mac plays. Nothing joins the meeting.
 - **You can see when it's listening:** the Listening sign stays visible the whole time audio is captured.
 - **Nothing goes out until you say so:** every outside connection is off by default. If you pick an agent tool to write your summaries, the transcript goes to that tool's provider, and dotHear names it before you choose.
+- **One switch keeps it all on the Mac:** "Keep everything on this Mac" stops every agent tool, the MCP server and update checks. Settings lists each connection dotHear has made.
 - **Your files, in your folder:** meetings are plain Markdown on your disk. Move them, back them up, or delete them and they're gone.
 - **Open source:** you don't have to take this page's word for any of it. The code that handles your audio is in this repo.
 
@@ -30,35 +31,42 @@ It listens to two things. Your microphone is labeled Me, and the sound your Mac 
 - **Mark a moment:** press a shortcut when something matters, so the summary knows.
 - **Meeting page:** read, search, copy and export a finished meeting.
 - **Plain Markdown files:** each meeting is saved to a folder you pick.
-- **Me and Them:** speakers get those two labels. dotHear doesn't name each person.
+- **Speaker names (beta):** your microphone is Me and everyone else is Them. Turn on speaker names and dotHear reads who's talking from Zoom or from Google Meet in Chrome, then puts the name on the line. A line it isn't sure about stays as Them, and you can name a speaker yourself from the transcript.
+- **Word list:** up to 200 names and product words dotHear should spell your way. It needs one more download of about 114 MB.
+- **Calendar, if you want it:** see today's events on Home, start a meeting from an event, and keep the invited names with the meeting. dotHear reads the Calendar app on your Mac and connects to nothing.
+- **Shortcuts:** Control Option M starts a meeting and Control Option K marks a moment.
 
 ### Dictation and voice typing
 
-- **Global shortcut:** hold it or toggle it, from any app.
+- **Global shortcut:** hold Control Option Space and speak, or tap it to keep listening. It works from any app, and you can change the keys in Settings.
 - **Small overlay:** it shows while dotHear is listening.
 - **Paste where you are:** the text lands in the app in front of you, such as Notes, Slack or a browser field.
 - **Plain mode:** your exact words, pasted as soon as you stop.
 - **Polished mode:** dotHear rewrites what you said to follow a skill, then pastes it.
 - **Skills:** Markdown files you write that say how a dictation should read. They live in a folder you own, the app has an editor for them, and a skill can belong to one app, so the same sentence can come out one way in Slack and another in Mail.
+- **Copy the last dictation:** it stays in the menu bar panel until you quit, for the times a paste lands in the wrong place.
 
 ### Summaries and action items
 
 - **Summary for each meeting:** what was said, plus the action items.
 - **You pick the engine:** Apple's on-device model on macOS 26, or your own agent command line tool: Claude Code, Codex, GitHub Copilot, Droid, Qwen Code or Pi.
+- **Templates:** Markdown files that say which parts a summary has. Standard, One to one, Customer call and Stand-up come built in, and you can write your own.
+- **Ask:** type a question about your meetings and get an answer with the lines it came from. The engine you picked for summaries writes it.
 - **Personal data removal:** optional. It takes names, emails, phone numbers and card numbers out of the text before it goes to an agent tool.
 
 ### Notes for AI agents
 
-- **The `dothear` command:** list meetings, print a transcript, or search them from the terminal.
+- **Off until you turn it on:** an agent reads nothing until you switch on "Let agents read your meetings" in Settings, under Summaries.
+- **The `dothear` command:** list meetings, print a transcript, or search them from the terminal. "Add dothear to Terminal" in Settings puts the command on your path and asks for your Mac password once.
 - **MCP server:** `dothear mcp` gives an agent the same three tools. Ask it what was decided in yesterday's call and it answers from your files.
 
 ### Setup
 
 - **First run:** one step per screen for the microphone, system audio and the speech model, and it ends with "Say something".
-- **Three permissions:** Microphone and System Audio Recording for meetings, and Accessibility the first time you dictate, so dotHear can paste.
-- **Speech model:** dotHear tells you the size and asks before it downloads. The download shows progress, and you can switch models or remove one in Settings.
-- **Languages:** English and 24 other European languages.
-- **Light and dark:** both appearances, with every control reachable from the keyboard.
+- **Four permissions:** Microphone and System Audio Recording for meetings. Accessibility the first time you dictate, so dotHear can paste, and for speaker names. Calendar only if you ask to see your events.
+- **Speech model:** dotHear tells you the size before the download starts. The download shows progress and can be paused, and you can switch models or remove one in Settings.
+- **Languages:** English and 24 other European languages with the default model. Other models add Japanese, Chinese, Cantonese, Korean, Hindi, Arabic and more.
+- **Light and dark:** both appearances, picked by your Mac or by you in Settings, with every control reachable from the keyboard.
 
 ## Questions and answers
 
@@ -76,7 +84,7 @@ Yes. It listens to the Mac's sound and not to one meeting app, so any call you c
 
 ### Which languages does it transcribe?
 
-English and 24 other European languages, plus Japanese with its own model. Other Asian languages, Arabic and Hindi aren't covered.
+English and 24 other European languages with the default model. You can download other models in Settings: Parakeet Japanese for Japanese, SenseVoice for Chinese, Cantonese and Korean, and Whisper for Hindi, Arabic and about 100 more. Whisper is slower, so its words show up about a second after each sentence.
 
 ### Is it free?
 
@@ -85,7 +93,7 @@ Yes. dotHear is free and open source, and you don't need an account.
 ## How it's built
 
 - **Native:** Swift and SwiftUI.
-- **Speech:** four Parakeet models to pick from in Settings. Parakeet Ultra is the default, about 630 MB on disk. Parakeet v3 is a smaller download at about 490 MB. Parakeet Small is English only and the lightest at about 220 MB. Parakeet Japanese is about 600 MB. All of them run on the Mac through FluidAudio.
+- **Speech:** six models to pick from in Settings, and all of them run on the Mac. Parakeet Ultra is the default, about 630 MB on disk. Parakeet v3 is about 490 MB, Parakeet Small is English only at about 220 MB, and Parakeet Japanese is about 600 MB. SenseVoice Small is about 240 MB. Those five run through FluidAudio. Whisper Turbo is about 650 MB and runs through WhisperKit.
 - **Sound:** the microphone, plus a Core Audio process tap for what the Mac plays. That's why there's no audio driver to install.
 
 ## Build from source
