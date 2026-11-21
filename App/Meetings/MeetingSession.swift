@@ -266,7 +266,14 @@ final class MeetingSession {
         guard line.isFinal, Date.now.timeIntervalSince(lastAutosave) > 15, var copy = meeting
         else { return }
         copy.duration = elapsed
-        savedURL = try? library.store.save(copy, replacing: savedURL)
+        do {
+            savedURL = try library.store.save(copy, replacing: savedURL)
+            if problem == .notSaved { problem = nil }
+        } catch {
+            // Said now, while the folder can still be changed. The file written so far keeps
+            // its place, so the next save that works goes over it and not beside it.
+            problem = .notSaved
+        }
         lastAutosave = .now
     }
 
@@ -320,6 +327,8 @@ final class MeetingSession {
     func saveSomewhereElse() {
         library.chooseFolder()
         savedURL = nil
+        // A meeting still being heard is written to the new folder with its next line.
+        lastAutosave = .distantPast
         if let unsaved { save(unsaved) }
     }
 
