@@ -196,28 +196,7 @@ private struct TranscriptRow: View {
             hasRoomBelow = $0
         }
         .onTapGesture(perform: pick)
-        .contextMenu {
-            Button("Copy line") { Clipboard.copy(line.plainText) }
-            Button(isMarked ? "Remove mark" : "Mark moment") { setMarked(!isMarked) }
-            if line.speaker == .them, line.isFinal {
-                Divider()
-                Menu("Speaker") {
-                    ForEach(names, id: \.self) { name in
-                        Toggle(name, isOn: said(by: name))
-                    }
-                    if !invited.isEmpty {
-                        Section("Invited") {
-                            ForEach(invited, id: \.self) { name in
-                                Button(name) { setName(name, false) }
-                            }
-                        }
-                    }
-                    Button("Someone else…") { isNaming = true }
-                    Divider()
-                    Toggle(Speaker.them.rawValue, isOn: said(by: nil))
-                }
-            }
-        }
+        .overlay { RowMenu(build: menu) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
         .accessibilityAction(named: isMarked ? "Remove mark" : "Mark moment") {
@@ -227,8 +206,29 @@ private struct TranscriptRow: View {
     }
 
     /// A tick on who the line says now; choosing another puts that name on this line.
-    private func said(by name: String?) -> Binding<Bool> {
-        Binding(get: { line.name == name }, set: { _ in setName(name, false) })
+    private func menu() -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(MenuChoice.item("Copy line") { Clipboard.copy(line.plainText) })
+        menu.addItem(MenuChoice.item(isMarked ? "Remove mark" : "Mark moment") { setMarked(!isMarked) })
+        guard line.speaker == .them, line.isFinal else { return menu }
+        let speakers = NSMenu()
+        for name in names {
+            speakers.addItem(MenuChoice.item(name, isOn: line.name == name) { setName(name, false) })
+        }
+        if !invited.isEmpty {
+            speakers.addItem(.sectionHeader(title: "Invited"))
+            for name in invited {
+                speakers.addItem(MenuChoice.item(name) { setName(name, false) })
+            }
+        }
+        speakers.addItem(MenuChoice.item("Someone else…") { isNaming = true })
+        speakers.addItem(.separator())
+        speakers.addItem(MenuChoice.item(Speaker.them.rawValue, isOn: line.name == nil) { setName(nil, false) })
+        let speaker = NSMenuItem(title: "Speaker", action: nil, keyEquivalent: "")
+        speaker.submenu = speakers
+        menu.addItem(.separator())
+        menu.addItem(speaker)
+        return menu
     }
 
     private var ground: Color {
@@ -250,6 +250,52 @@ private struct TranscriptRow: View {
             from = hit.upperBound
         }
         return words
+    }
+}
+
+/// The right-click menu of a line, made once when it opens.
+///
+/// A menu SwiftUI makes is made again each time the transcript changes. In a running meeting
+/// that is several times a second, and the list of speakers shut as often.
+private struct RowMenu: NSViewRepresentable {
+    let build: () -> NSMenu
+
+    func makeNSView(context: Context) -> Catcher { Catcher() }
+    func updateNSView(_ view: Catcher, context: Context) { view.build = build }
+
+    final class Catcher: NSView {
+        var build: () -> NSMenu = { NSMenu() }
+
+        override func menu(for event: NSEvent) -> NSMenu? { build() }
+
+        /// Only a click that asks for the menu lands here. Every other click, and the pointer
+        /// passing over, goes to the line underneath.
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent else { return nil }
+            let asksForMenu =
+                event.type == .rightMouseDown
+                || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+            return asksForMenu ? super.hitTest(point) : nil
+        }
+    }
+}
+
+/// What one item of the menu does when chosen.
+private final class MenuChoice: NSObject {
+    private let run: () -> Void
+
+    private init(run: @escaping () -> Void) { self.run = run }
+
+    @objc private func choose() { run() }
+
+    static func item(_ title: String, isOn: Bool = false, run: @escaping () -> Void) -> NSMenuItem {
+        let choice = MenuChoice(run: run)
+        let item = NSMenuItem(title: title, action: #selector(choose), keyEquivalent: "")
+        item.target = choice
+        // An item does not keep its target, so it keeps this one here.
+        item.representedObject = choice
+        item.state = isOn ? .on : .off
+        return item
     }
 }
 
