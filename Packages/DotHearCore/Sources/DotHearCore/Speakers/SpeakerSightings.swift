@@ -46,6 +46,11 @@ public final class SpeakerSightings: SpeakerNames, @unchecked Sendable {
         }
     }
 
+    /// Whether the meeting app showed a call at any look since `moment`.
+    public func sawCall(since moment: Date) -> Bool {
+        lock.withLock { sightings.last.map { $0.at >= moment } ?? false }
+    }
+
     public func name(from start: Date, to end: Date) -> String? {
         let during = lock.withLock { sightings.filter { $0.at >= start && $0.at <= end } }
         guard during.count >= settings.fewest else { return nil }

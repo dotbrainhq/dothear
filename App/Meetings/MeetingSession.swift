@@ -63,6 +63,10 @@ final class MeetingSession {
     private var savedURL: URL?
     private var lastAutosave = Date.distantPast
     private var unsaved: Meeting?
+    /// Decides when the call a meeting was started for is over.
+    private var callEnd = CallEnd()
+    /// What the call's window showed, while speaker names are on.
+    private var sightings: SpeakerSightings?
 
     init(library: Library) {
         self.library = library
@@ -217,7 +221,11 @@ final class MeetingSession {
                 log?.ended()
             }
         }
-        defer { reading?.cancel() }
+        sightings = names
+        defer {
+            reading?.cancel()
+            sightings = nil
+        }
 
         let voice = try mic.start()
         let (me, meSink) = AsyncStream<[Float]>.makeStream()
@@ -233,6 +241,7 @@ final class MeetingSession {
         meeting?.leavesOutFillers = UserDefaults.standard.bool(forKey: Fillers.key)
         elapsed = 0
         savedURL = nil
+        callEnd = CallEnd()
         connectSystemAudio()
         phase = .listening
         onStarted?(event)
@@ -465,6 +474,11 @@ final class MeetingSession {
         while !Task.isCancelled {
             if phase == .idle {
                 callApp = pretend ?? MicUsers.callApp(among: MicUsers.bundleIDs())
+            } else if phase == .listening {
+                let held = (pretend ?? MicUsers.callApp(among: MicUsers.bundleIDs())) != nil
+                // The watcher looks every 4 seconds while it sees no call.
+                let shows = sightings?.sawCall(since: .now.addingTimeInterval(-6)) ?? false
+                if callEnd.isOver(micHeld: held, callShows: shows) { stop() }
             }
             try? await Task.sleep(for: .seconds(2))
         }
