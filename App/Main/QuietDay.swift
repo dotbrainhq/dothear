@@ -1,27 +1,51 @@
 import SwiftUI
 
-/// What Home shows at the foot of a day with nothing recorded and nothing ahead: four
-/// people and a dog in a plain room, and the one who is talking says the dotHear mark.
-/// The lines draw once. After that the tail, the mark, the steam and a blink move, and
-/// with Reduce Motion on it is a still picture. From `mockups/home-people.html`.
+/// What Home shows at the foot of a day that leaves room for it: four people and a dog
+/// in a plain room, and the one who is talking says the dotHear mark. The lines draw
+/// once. After that the tail, the mark, the steam and a blink move, and with Reduce
+/// Motion on it is a still picture. A click on a person makes them the one talking, and
+/// a click on the dog wags its tail. From `mockups/home-space.html`.
 struct QuietDay: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var began = Date.now
+    @State private var talker = QuietDrawing.firstTalker
+    @State private var wagged: Date?
+
+    private static let widest: CGFloat = 860
+    private static let floor: CGFloat = 28
+
+    /// How tall it stands in a page this wide, floor included.
+    static func height(in width: CGFloat) -> CGFloat {
+        min(width, widest) * QuietDrawing.size.height / QuietDrawing.size.width + floor
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { line in
-                let time = still ? nil : line.date.timeIntervalSince(began)
-                Canvas { context, size in
-                    QuietDrawing.draw(in: &context, size: size, at: time)
+            GeometryReader { space in
+                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { line in
+                    let time = still ? nil : line.date.timeIntervalSince(began)
+                    let wag = wagged.map { line.date.timeIntervalSince($0) }
+                    Canvas { context, size in
+                        QuietDrawing.draw(in: &context, size: size, at: time, talker: talker, wagged: wag)
+                    }
                 }
+                .contentShape(Rectangle())
+                .gesture(
+                    SpatialTapGesture().onEnded { tap in
+                        let scale = QuietDrawing.size.width / space.size.width
+                        switch QuietDrawing.hit(CGPoint(x: tap.location.x * scale, y: tap.location.y * scale)) {
+                        case .person(let who): talker = who
+                        case .dog: wagged = .now
+                        case nil: break
+                        }
+                    })
             }
             .aspectRatio(QuietDrawing.size, contentMode: .fit)
-            .frame(maxWidth: 860)
+            .frame(maxWidth: Self.widest)
             .frame(maxWidth: .infinity, alignment: .leading)
             Rectangle()
                 .fill(Tokens.shell)
-                .frame(height: 28)
+                .frame(height: Self.floor)
                 .overlay(alignment: .top) { Rectangle().fill(Tokens.line).frame(height: 1) }
         }
         .accessibilityHidden(true)
@@ -66,15 +90,50 @@ private enum QuietDrawing {
     static let size = CGSize(width: 700, height: 304)
     static let pieces = Sketch.all()
 
-    static func draw(in context: inout GraphicsContext, size: CGSize, at time: TimeInterval?) {
+    enum Hit { case person(Int), dog }
+
+    /// Where each person stands, left to right, and where the mark sits when they talk.
+    private static let people: [(x: CGFloat, mark: CGPoint)] = [
+        (104, CGPoint(x: 166, y: 34)), (214, CGPoint(x: 272, y: 46)),
+        (432, CGPoint(x: 494, y: 34)), (580, CGPoint(x: 640, y: 40)),
+    ]
+    static let firstTalker = 2
+    private static let dogAt: CGFloat = 316
+    /// How long one wag lasts after a click.
+    private static let wagLength = 0.9
+
+    /// What stands at a point of the drawing.
+    static func hit(_ point: CGPoint) -> Hit? {
+        if abs(point.x - dogAt - 4) < 48, point.y > 200 { return .dog }
+        guard point.y > 40, let who = people.firstIndex(where: { abs(point.x - $0.x) < 50 }) else { return nil }
+        return .person(who)
+    }
+
+    static func draw(
+        in context: inout GraphicsContext, size: CGSize, at time: TimeInterval?, talker: Int = firstTalker,
+        wagged: TimeInterval? = nil
+    ) {
         context.scaleBy(x: size.width / Self.size.width, y: size.height / Self.size.height)
+        let said = people[talker].mark
         for piece in pieces {
             var layer = context
-            layer.concatenate(piece.place)
+            switch piece.part {
+            case .mark, .bar: layer.concatenate(CGAffineTransform(translationX: said.x, y: said.y).scaledBy(x: 3.1, y: 3.1))
+            default: layer.concatenate(piece.place)
+            }
             var line = 1.0
             var body = 1.0
             if let time {
-                move(&layer, piece, at: time)
+                if piece.part == .tail, let wagged, wagged < wagLength {
+                    let wag = key(
+                        wagged / wagLength,
+                        [(0, 0), (0.15, 18), (0.3, -9), (0.45, 18), (0.6, -9), (0.75, 18), (1, 0)])
+                    layer.translateBy(x: -27, y: -10)
+                    layer.rotate(by: .degrees(wag))
+                    layer.translateBy(x: 27, y: 10)
+                } else {
+                    move(&layer, piece, at: time)
+                }
                 switch piece.part {
                 case .room: layer.opacity = ramp(time, from: 0.2, over: 0.6)
                 case .mark, .bar: layer.opacity = ramp(time, from: 2, over: 0.5)

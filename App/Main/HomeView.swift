@@ -11,23 +11,28 @@ struct HomeView: View {
 
     /// The side padding of the sheet. The now line reaches past it to both edges.
     private static let side = Tokens.pageSide
+    /// The least air between the day and the drawing under it.
+    private static let air: CGFloat = 28
+    /// How tall the day's rows are, so the drawing knows whether it fits under them.
+    @State private var dayHeight: CGFloat = 0
 
     var body: some View {
         TimelineView(.everyMinute) { _ in
             let now = Date.now
-            let quiet = isQuiet(now)
             HStack(spacing: 0) {
                 GeometryReader { space in
+                    let drawn = hasRoom(in: space.size)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            day(now)
-                            if quiet {
-                                Spacer(minLength: 28)
+                            VStack(alignment: .leading, spacing: 0) { day(now) }
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dayHeight = $0 }
+                            if drawn {
+                                Spacer(minLength: Self.air)
                                 QuietDay().padding(.horizontal, -Self.side)
                             }
                         }
                         .padding(.horizontal, Self.side)
-                        .padding(.bottom, quiet ? 0 : 28)
+                        .padding(.bottom, drawn ? 0 : 28)
                         .frame(maxWidth: .infinity, minHeight: space.size.height, alignment: .topLeading)
                     }
                 }
