@@ -47,8 +47,12 @@ public struct Meeting: Sendable, Equatable {
     ///
     /// On speakers the microphone hears the call too, so what Them said comes back as a Me
     /// line. That line is left out, whichever of the two arrives first.
+    ///
+    /// A line that is only a laugh is left out: it is as often a cough the speech model
+    /// took for one, and no words were said either way.
     public mutating func hear(_ line: TranscriptLine) {
         var line = line
+        if Laughter.isAll(line.text) { return leaveOut(line.id) }
         if leavesOutFillers {
             let earlier = lines.last { $0.id != line.id && $0.start <= line.start }
             let sample = (lines.suffix(6).filter { $0.id != line.id }.map(\.text) + [line.text])
