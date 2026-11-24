@@ -16,15 +16,17 @@ public struct SpeakerLook: Sendable, Equatable {
     }
 }
 
-/// Follows whichever call is open, in Zoom or in Google Meet, and records who it shows as
-/// speaking.
+/// Follows whichever call is open, in Zoom, Google Meet or a Slack huddle, and records who
+/// it shows as speaking.
 public struct SpeakerWatch: Sendable {
     private let meet: MeetReader
     private let zoom: ZoomReader
+    private let slack: SlackReader
 
-    public init(meet: MeetReader = .init(), zoom: ZoomReader = .init()) {
+    public init(meet: MeetReader = .init(), zoom: ZoomReader = .init(), slack: SlackReader = .init()) {
         self.meet = meet
         self.zoom = zoom
+        self.slack = slack
     }
 
     /// Whether dotHear may read other apps' screens. Without it every look comes back nil.
@@ -43,9 +45,13 @@ public struct SpeakerWatch: Sendable {
     ) async {
         var page: AXUIElement?
         var asked: Set<pid_t> = []
+        var huddle: AXUIElement?
+        var askedSlack: Set<pid_t> = []
         while !Task.isCancelled {
             let began = ContinuousClock.now
-            let look = zoom.look() ?? meet.look(reusing: &page, asked: &asked)
+            let look =
+                zoom.look() ?? meet.look(reusing: &page, asked: &asked)
+                ?? slack.look(reusing: &huddle, asked: &askedSlack)
             note?(look, ContinuousClock.now - began)
             if let look {
                 sightings.saw(look.speaking.count == 1 ? look.speaking[0] : nil)
@@ -53,5 +59,6 @@ public struct SpeakerWatch: Sendable {
             try? await Task.sleep(for: look == nil ? wait : pause)
         }
         meet.letGo(of: asked)
+        slack.letGo(of: askedSlack)
     }
 }
