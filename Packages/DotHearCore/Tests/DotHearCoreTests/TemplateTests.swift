@@ -168,7 +168,7 @@ struct TemplatedSummaryTests {
             == "### Prices\n\nOat milk is 14 a case.\n\n### Action items\n\n- We wait on the price list")
         #expect(summary.actions == [ActionItem(text: "Send the new order by Friday", owner: .me)])
         #expect(summary.template == "Supplier call")
-        #expect(writer.asked.count == 1)
+        #expect(writer.asked.count == 2)
         #expect(writer.asked[0].rules.contains("Template:\n# Supplier call\nKeep it short."))
         #expect(writer.asked[0].rules.contains("ACTIONS"))
     }
@@ -180,7 +180,7 @@ struct TemplatedSummaryTests {
         let summary = try await Summarizer(writer: writer, template: supplierCall).summarize(meeting)
         #expect(summary.text == "### Prices\n\nOat milk is 14 a case.")
         #expect(summary.actions.map(\.text) == ["Send the new order by Friday"])
-        #expect(writer.asked.count == 2)
+        #expect(writer.asked.count == 3)
         #expect(writer.asked[0].rules.contains("Template:\n# Supplier call"))
         #expect(writer.asked[1].rules == Summarizer.promiseRules)
     }
@@ -201,7 +201,7 @@ struct TemplatedSummaryTests {
                 "## Prices\nOat milk is 14 a case.",
             ], room: 60)
         let summary = try await Summarizer(writer: writer, template: supplierCall).summarize(meeting)
-        #expect(writer.asked.count == 3)
+        #expect(writer.asked.count == 4)
         #expect(writer.asked[2].rules.contains("Template:\n# Supplier call"))
         #expect(writer.asked[2].text == "### Prices\n\nOat milk is 14.\n\n### Prices\n\nNothing new.")
         #expect(summary.text == "### Prices\n\nOat milk is 14 a case.")

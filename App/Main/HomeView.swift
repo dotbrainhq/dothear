@@ -37,10 +37,11 @@ struct HomeView: View {
         }
     }
 
-    /// Nothing recorded today, nothing being heard, and nothing ahead on the calendar.
-    private func isQuiet(_ now: Date) -> Bool {
-        session.meeting == nil && !library.meetings.contains(where: \.meeting.isToday)
-            && agenda.current(at: now) == nil && agenda.ahead(of: now).isEmpty
+    /// The drawing stands under the day whenever all of it fits there. It is never shrunk
+    /// or cut off: a day that fills the page has no drawing. Nor does a meeting being heard.
+    private func hasRoom(in space: CGSize) -> Bool {
+        session.meeting == nil && dayHeight > 0
+            && dayHeight + Self.air + QuietDay.height(in: space.width) <= space.height
     }
 
     @ViewBuilder private func day(_ now: Date) -> some View {
@@ -50,6 +51,7 @@ struct HomeView: View {
         if !recorded.isEmpty {
             PageRule()
             MeetingRows(meetings: recorded)
+                .padding(.top, 8)
         }
         NowLine(now: now)
             .padding(.horizontal, -Self.side)
@@ -201,14 +203,13 @@ enum HomeRow {
     static let pad: CGFloat = 10
 }
 
-/// Saved meetings as rows, with a soft line between them.
+/// Saved meetings as rows, each a block in the color of the people who were on it.
 struct MeetingRows: View {
     let meetings: [MeetingStore.Saved]
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(meetings.enumerated()), id: \.element.id) { index, saved in
-                if index > 0 { PageRule(soft: true) }
+        VStack(spacing: 6) {
+            ForEach(meetings) { saved in
                 MeetingRow(saved: saved)
             }
         }
@@ -225,19 +226,24 @@ private struct MeetingRow: View {
             library.open(saved.url)
         } label: {
             HStack(alignment: .top, spacing: HomeRow.gap) {
+                // The title is the one heavy thing in a row, so the eye lands on it.
                 Text(saved.meeting.started.formatted(date: .omitted, time: .shortened))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 13))
                     .monospacedDigit()
                     .foregroundStyle(Tokens.ink)
                     .frame(width: HomeRow.time, height: 20, alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(saved.meeting.title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Tokens.ink)
+                    Text(title)
+                        .font(.system(size: 14, weight: isBrief ? .medium : .semibold))
+                        .foregroundStyle(isBrief ? Tokens.ink2 : Tokens.ink)
                         .frame(height: 20)
+                    Text(who)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Tokens.ink2)
                     Text(gist)
                         .font(.system(size: 12.5))
                         .foregroundStyle(Tokens.ink2)
+                        .padding(.top, 1)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 8)
@@ -248,7 +254,7 @@ private struct MeetingRow: View {
                         .frame(height: 20)
                     if open > 0 {
                         Text("\(open) to do")
-                            .font(Tokens.label)
+                            .font(Tokens.small)
                             .foregroundStyle(Tokens.ink)
                     }
                 }
@@ -256,20 +262,46 @@ private struct MeetingRow: View {
                 .fixedSize()
             }
         }
-        .buttonStyle(HomeRowStyle())
+        .buttonStyle(HomeRowStyle(fill: tint.fill, over: tint.over, radius: 10))
         .padding(.horizontal, -HomeRow.pad)
-        .accessibilityLabel("\(saved.meeting.title), \(saved.meeting.listed)")
+        .accessibilityLabel("\(title), \(who), \(saved.meeting.listed)")
+    }
+
+    private var title: String { saved.meeting.listedTitle }
+
+    /// Under a minute is most often a test or a false start, so it sits back.
+    private var isBrief: Bool { saved.meeting.duration < 60 }
+
+    /// Who was on it and in which app, leaving out whatever the title already says.
+    private var who: String {
+        let meeting = saved.meeting
+        var parts: [String] = []
+        // Under a carried name, what this one call was about comes first.
+        if meeting.isUntitled, meeting.carried != nil, let topic = meeting.topic { parts.append(topic) }
+        if let people = meeting.who {
+            if people != title { parts.append(people) }
+        } else {
+            parts.append("No names heard")
+        }
+        if let source = meeting.source, !title.localizedCaseInsensitiveContains(source) { parts.append(source) }
+        if meeting.summary == nil, !library.beingSummarized.contains(saved.url) { parts.append("no summary yet") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The color of the people on the call. A false start stays plain.
+    private var tint: (fill: Color, over: Color) {
+        guard !isBrief, let index = saved.meeting.tint(of: Tokens.rowTints.count) else { return Tokens.rowPlain }
+        return Tokens.rowTints[index]
     }
 
     private var open: Int {
         saved.meeting.summary?.actions.filter { !$0.isDone }.count ?? 0
     }
 
-    /// How the summary starts, or why there is none.
+    /// How the summary starts, or how the meeting did while there is no summary.
     private var gist: String {
         if library.beingSummarized.contains(saved.url) { return "Writing the summary" }
-        guard let summary = saved.meeting.summary else { return "No summary yet" }
-        return summary.gist ?? "No summary yet"
+        return saved.meeting.summary?.gist ?? saved.meeting.opening ?? "Nothing was said"
     }
 }
 
@@ -316,20 +348,33 @@ private struct EventRow: View {
 }
 
 struct HomeRowStyle: PrimitiveButtonStyle {
+    /// What the row sits on at rest and under the pointer. Clear at rest unless the row
+    /// is a block of its own.
+    var fill: Color = .clear
+    var over: Color = Tokens.shell
+    var radius: CGFloat = 8
+
     func makeBody(configuration: Configuration) -> some View {
         Button(configuration)
-            .buttonStyle(Face())
-            .modifier(KeyboardRing(radius: 8))
+            .buttonStyle(Face(fill: fill, over: over, radius: radius))
+            .modifier(KeyboardRing(radius: radius))
     }
 
     private struct Face: ButtonStyle {
+        let fill: Color
+        let over: Color
+        let radius: CGFloat
+
         func makeBody(configuration: Configuration) -> some View {
-            Row(configuration: configuration)
+            Row(configuration: configuration, fill: fill, over: over, radius: radius)
         }
     }
 
     private struct Row: View {
         let configuration: ButtonStyleConfiguration
+        let fill: Color
+        let over: Color
+        let radius: CGFloat
         @State private var hovering = false
 
         var body: some View {
@@ -337,10 +382,10 @@ struct HomeRowStyle: PrimitiveButtonStyle {
                 .padding(HomeRow.pad)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    configuration.isPressed ? Tokens.lineSoft : hovering ? Tokens.shell : .clear,
-                    in: RoundedRectangle(cornerRadius: 8)
+                    configuration.isPressed ? (fill == .clear ? Tokens.lineSoft : over) : hovering ? over : fill,
+                    in: RoundedRectangle(cornerRadius: radius)
                 )
-                .contentShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(RoundedRectangle(cornerRadius: radius))
                 .onHover { hovering = $0 }
         }
     }

@@ -37,7 +37,7 @@ struct MeetingsView: View {
                     .padding(.top, 14)
                 }
                 ForEach(days(shown), id: \.day) { group in
-                    ListHeading(Self.name(of: group.day))
+                    ListHeading(Self.name(of: group.day), hasRule: false)
                     MeetingRows(meetings: group.meetings)
                 }
                 if !shown.isEmpty, !isSearching {

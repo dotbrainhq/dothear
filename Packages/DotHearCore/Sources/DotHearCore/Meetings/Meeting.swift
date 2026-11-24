@@ -21,6 +21,15 @@ public struct Meeting: Sendable, Equatable {
     private var markWaits = false
     /// Nil until a writer has been asked for one.
     public var summary: MeetingSummary?
+    /// What the meeting was about in a few words, for a list of meetings: "Holiday
+    /// order form". Nil until a writer has given one.
+    public var topic: String?
+    /// True when the person gave this call its name and wants calls with the same people
+    /// to have it too.
+    public var carries = false
+    /// The name carried over from such a call, while this one has no title of its own.
+    /// Worked out from the other meetings when the list is read. Not saved.
+    public var carried: String?
 
     public init(
         title: String, started: Date, duration: TimeInterval = 0, source: String? = nil,

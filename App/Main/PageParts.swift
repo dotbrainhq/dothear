@@ -43,8 +43,13 @@ struct PageRule: View {
 /// The name of a group of rows, with the line under it.
 struct ListHeading: View {
     let words: String
+    /// Off over rows that are blocks of their own and need no line to hang from.
+    let hasRule: Bool
 
-    init(_ words: String) { self.words = words }
+    init(_ words: String, hasRule: Bool = true) {
+        self.words = words
+        self.hasRule = hasRule
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -54,7 +59,7 @@ struct ListHeading: View {
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 26)
                 .padding(.bottom, 8)
-            PageRule()
+            if hasRule { PageRule() }
         }
     }
 }

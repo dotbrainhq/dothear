@@ -25,6 +25,10 @@ final class Library {
     private(set) var beingSummarized: Set<URL> = []
     /// Why the last try at a summary failed, per meeting.
     private(set) var summaryTrouble: [URL: SummaryTrouble] = [:]
+    /// The meetings already put to the local model for a topic, so one it will not name
+    /// is asked once, not on every reload.
+    private var askedForTopic: Set<URL> = []
+    private var isNaming = false
     struct SummaryTrouble: Equatable {
         let title: String
         let text: String
@@ -94,20 +98,72 @@ final class Library {
     }
 
     func reload(select url: URL? = nil) {
-        meetings = store.all()
+        read()
         if let url {
             selection = url
             isReading = true
         }
         keepSelectionInView()
+        nameUntitled()
     }
 
-    func rename(_ saved: MeetingStore.Saved, to title: String) {
+    /// Gives each meeting with no title of its own a few words on what it was about, one
+    /// at a time. Always the local model: nothing leaves this Mac for a row's title.
+    private func nameUntitled() {
+        guard !isNaming else { return }
+        isNaming = true
+        Task {
+            defer { isNaming = false }
+            while let saved = meetings.first(where: { $0.meeting.wantsTopic && !askedForTopic.contains($0.url) }) {
+                askedForTopic.insert(saved.url)
+                guard let topic = await Summarizer(writer: LocalWriter()).topic(of: saved.meeting),
+                    let fresh = meetings.first(where: { $0.url == saved.url })?.meeting, fresh.wantsTopic,
+                    let written = try? store.save(fresh.with(topic: topic), replacing: saved.url)
+                else { continue }
+                let (kept, wasReading) = (selection, isReading)
+                read()
+                if kept == saved.url { selection = written }
+                isReading = wasReading
+            }
+        }
+    }
+
+    /// Reads the folder, and gives each meeting with no title of its own the name carried
+    /// from a call with the same people.
+    private func read() {
+        var all = store.all()
+        let carriers = all.map(\.meeting).filter(\.carries)
+        if !carriers.isEmpty {
+            for index in all.indices {
+                all[index].meeting.carried = all[index].meeting.carriedName(from: carriers)
+            }
+        }
+        meetings = all
+    }
+
+    /// Names a meeting. With `carrying`, calls with mostly the same people take the name
+    /// too. An empty name gives the meeting back the title it started with.
+    func rename(_ saved: MeetingStore.Saved, to title: String, carrying: Bool = false) {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty, title != saved.meeting.title else { return }
         var meeting = saved.meeting
-        meeting.title = title
+        if title.isEmpty {
+            guard !meeting.isUntitled else { return }
+            meeting.title = Meeting.defaultTitle(source: meeting.source)
+            meeting.carries = false
+        } else {
+            // The field shows the listed title, so Return on it untouched changes nothing.
+            if meeting.isUntitled, title == meeting.listedTitle { return }
+            let carries = carrying && meeting.canCarry
+            guard title != meeting.title || carries != meeting.carries else { return }
+            meeting.title = title
+            meeting.carries = carries
+        }
         write(meeting, over: saved.url, failing: "The meeting could not be renamed.")
+    }
+
+    /// How many saved calls would take a name carried from this one.
+    func callsLike(_ saved: MeetingStore.Saved) -> Int {
+        meetings.count { $0.url != saved.url && $0.meeting.isUntitled && $0.meeting.isSameCall(as: saved.meeting) }
     }
 
     func setMarked(_ isMarked: Bool, line: TranscriptLine.ID, in saved: MeetingStore.Saved) {
@@ -174,6 +230,7 @@ final class Library {
                 // renamed or deleted meanwhile is left alone.
                 guard var fresh = meetings.first(where: { $0.url == url })?.meeting else { return }
                 fresh.summary = summary
+                if let topic = summary.topic { fresh.topic = topic }
                 write(fresh, over: url, failing: "The summary could not be saved.", keepingSelection: true)
             } catch {
                 summaryTrouble[url] = Self.trouble(

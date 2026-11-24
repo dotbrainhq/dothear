@@ -25,6 +25,17 @@ enum Tokens {
     static let hit = Color(light: 0xCED1D6, dark: 0x404248)
     static let stage = Color(light: 0x0C0F16, dark: 0x020204)
 
+    /// What a meeting's row sits on, and the same a step deeper under the pointer. Soft
+    /// enough that the words stay ink, and never red or green.
+    static let rowTints: [(fill: Color, over: Color)] = [
+        (Color(light: 0xEAF4FF, dark: 0x161F2A), Color(light: 0xE1EFFF, dark: 0x192533)),
+        (Color(light: 0xF5F0FF, dark: 0x201B29), Color(light: 0xF0E9FD, dark: 0x262031)),
+        (Color(light: 0xE5F7F9, dark: 0x0E2224), Color(light: 0xD9F3F6, dark: 0x0F282B)),
+        (Color(light: 0xFEF0E7, dark: 0x281B12), Color(light: 0xFCE9DC, dark: 0x302015)),
+    ]
+    /// A row with nobody to take its color from.
+    static let rowPlain = (fill: Color(light: 0xF2F4F6, dark: 0x191B1D), over: Color(light: 0xEBEDF1, dark: 0x1F2024))
+
     static let panelWidth: CGFloat = 340
     static let pad: CGFloat = 12
     /// The left and right edge of every page in the main window.

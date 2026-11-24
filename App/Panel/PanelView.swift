@@ -265,7 +265,7 @@ struct PanelView: View {
                             open("main")
                         } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Text(saved.meeting.title)
+                                Text(saved.meeting.listedTitle)
                                     .foregroundStyle(Tokens.ink)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 Text(saved.meeting.listed)

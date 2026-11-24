@@ -119,10 +119,10 @@ struct Sidebar: View {
                     Button {
                         nav.open(saved.url)
                     } label: {
-                        SideLabel(saved.meeting.title, tail: Self.when(saved.meeting.started))
+                        SideLabel(saved.meeting.listedTitle, tail: Self.when(saved.meeting.started))
                     }
                     .buttonStyle(SideRowStyle(selected: page.isReading(saved.url), plain: true))
-                    .accessibilityLabel("\(saved.meeting.title), \(saved.meeting.listed)")
+                    .accessibilityLabel("\(saved.meeting.listedTitle), \(saved.meeting.listed)")
                 }
             }
         }

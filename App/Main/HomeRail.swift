@@ -113,13 +113,13 @@ struct HomeRail: View {
                                     .foregroundStyle(owner == .me ? Tokens.me : Tokens.ink2)
                                 Text(", ").font(Tokens.small).foregroundStyle(Tokens.ink2)
                             }
-                            Button(open.saved.meeting.title) { library.open(open.saved.url) }
+                            Button(open.saved.meeting.listedTitle) { library.open(open.saved.url) }
                                 .buttonStyle(.plain)
                                 .font(Tokens.small)
                                 .foregroundStyle(Tokens.ink2)
                                 .lineLimit(1)
                                 .modifier(KeyboardRing(radius: 4))
-                                .help("Open \(open.saved.meeting.title)")
+                                .help("Open \(open.saved.meeting.listedTitle)")
                         }
                         .padding(.leading, 22)
                     }

@@ -43,6 +43,21 @@ struct SummaryTests {
         Meeting(title: "Sync", started: .now, duration: 30, lines: lines, marked: [lines[1].id])
     }
 
+    @Test func theTopicIsAskedForOnceTheSummaryIsWritten() async throws {
+        let writer = FakeWriter(["SUMMARY\nThe form goes live Thursday.\n\nACTIONS\n- none", "Holiday order form"])
+        let summary = try await Summarizer(writer: writer).summarize(meeting)
+        #expect(summary.topic == "Holiday order form")
+        #expect(writer.asked[1].rules == Summarizer.topicRules)
+        #expect(writer.asked[1].text == "The form goes live Thursday.")
+    }
+
+    @Test func aMeetingWithNoSummaryGetsItsTopicFromWhatWasSaid() async {
+        let writer = FakeWriter(["Pickup slots"])
+        #expect(await Summarizer(writer: writer).topic(of: meeting) == "Pickup slots")
+        #expect(writer.asked[0].rules == Summarizer.spokenTopicRules)
+        #expect(writer.asked[0].text.hasPrefix("Transcript:\n[0:02] Them: The form goes live Thursday."))
+    }
+
     @Test func oneRequestGivesSummaryAndActions() async throws {
         let writer = FakeWriter(
             ["## Summary\nThe form goes live Thursday.\nSlots are next.\n\n**ACTIONS**\n- Me: finish the pickup slots by Wednesday noon\n- none"],
@@ -52,7 +67,7 @@ struct SummaryTests {
         #expect(summary.actions == [ActionItem(text: "Finish the pickup slots by Wednesday noon", owner: .me)])
         #expect(summary.writer == "Test writer")
         #expect(summary.sentTo == "Anthropic")
-        #expect(writer.asked.count == 1)
+        #expect(writer.asked.count == 2)
         #expect(writer.asked[0].text.hasPrefix("Marked as important:\n[0:09] Me: I can finish"))
         #expect(writer.asked[0].text.contains("Transcript:\n[0:02] Them: The form goes live Thursday."))
     }
@@ -61,7 +76,7 @@ struct SummaryTests {
         let writer = FakeWriter(
             ["- The form goes live Thursday.", "Finish the pickup slots by Wednesday noon", "skip"], isSmall: true)
         let summary = try await Summarizer(writer: writer).summarize(meeting)
-        #expect(writer.asked.count == 3)
+        #expect(writer.asked.count == 4)
         #expect(writer.asked[1].rules == Summarizer.promiseRules)
         #expect(writer.asked[1].text.contains("line: Me: I can finish the pickup slots by Wednesday noon."))
         #expect(writer.asked[1].text.contains("before: Them: The form goes live Thursday."))
@@ -94,7 +109,7 @@ struct SummaryTests {
                 "The form goes live Thursday with the slots still open.",
             ], isSmall: true)
         let summary = try await Summarizer(writer: writer).summarize(namedMeeting)
-        #expect(writer.asked.count == 4)
+        #expect(writer.asked.count == 5)
         #expect(writer.asked[3].rules == Summarizer.overviewRules)
         #expect(summary.text == """
             The form goes live Thursday with the slots still open.
@@ -153,7 +168,7 @@ struct SummaryTests {
             ["- Part one a.\n- Part one b.", "- Part two a.", "skip", "skip", "The whole meeting."], isSmall: true,
             room: 140)
         let summary = try await Summarizer(writer: writer).summarize(namedMeeting)
-        #expect(writer.asked.count == 5)
+        #expect(writer.asked.count == 6)
         #expect(writer.asked[4].text == "- Part one a.\n- Part one b.\n- Part two a.")
         #expect(summary.text == "The whole meeting.\n\n- Part one a.\n- Part one b.\n- Part two a.")
     }
@@ -183,7 +198,7 @@ struct SummaryTests {
             ["SUMMARY\nPart one.\nACTIONS\n- none", "SUMMARY\nPart two.\nACTIONS\n- none", "Whole meeting."],
             room: 140)
         let summary = try await Summarizer(writer: writer).summarize(meeting)
-        #expect(writer.asked.count == 3)
+        #expect(writer.asked.count == 4)
         #expect(writer.asked[2].text == "Part one.\n\nPart two.")
         #expect(summary.text == "Whole meeting.")
     }

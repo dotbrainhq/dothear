@@ -12,6 +12,8 @@ struct MeetingPage: View {
     @AppStorage(SettingsPane.key) private var settingsPane = SettingsPane.general.rawValue
     @State private var showsSummary = false
     @State private var title = ""
+    /// The tick under the name while it is typed: calls with these people take it too.
+    @State private var carries = true
     @State private var query = ""
     @State private var isSearching = false
     @State private var nextMatch = 0
@@ -75,7 +77,7 @@ struct MeetingPage: View {
             .padding(.vertical, 12)
         }
         .onAppear {
-            title = meeting.title
+            title = meeting.listedTitle
             // A finished meeting opens on its summary, written or not; the transcript is
             // one click away.
             showsSummary = true
@@ -110,15 +112,22 @@ struct MeetingPage: View {
                 .foregroundStyle(Tokens.ink)
                 .focused($isNaming)
                 .onSubmit {
-                    library.rename(saved, to: title)
+                    library.rename(saved, to: title, carrying: carries)
                     isNaming = false
                 }
                 .onExitCommand {
-                    title = meeting.title
+                    title = meeting.listedTitle
                     isNaming = false
                 }
                 .onChange(of: isNaming) { _, naming in
-                    if !naming { title = meeting.title }
+                    if naming {
+                        carries = meeting.isUntitled || meeting.carries
+                    } else {
+                        title = meeting.listedTitle
+                    }
+                }
+                .onChange(of: meeting.listedTitle) { _, listed in
+                    if !isNaming { title = listed }
                 }
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(Tokens.ink).frame(height: 1.5).offset(y: 3)
@@ -128,6 +137,28 @@ struct MeetingPage: View {
                 .help("Click to rename")
                 // Opening a meeting should not put the caret in its name.
                 .onAppear { Task { isNaming = false } }
+
+            if isNaming, meeting.canCarry {
+                let others = library.callsLike(saved)
+                VStack(alignment: .leading, spacing: 3) {
+                    Toggle("Use this name for other calls with these people", isOn: $carries)
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Tokens.ink)
+                        .focusable(false)
+                    Text(
+                        (others == 0
+                            ? ""
+                            : others == 1 ? "1 saved call gets it now. " : "\(others) saved calls get it now. ")
+                            + "Later calls get it when they are saved. Each keeps its own topic under the name."
+                    )
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Tokens.ink2)
+                    .padding(.leading, 20)
+                }
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+            }
 
             HStack(spacing: 14) {
                 Text(meeting.dated).monospacedDigit()
