@@ -18,7 +18,7 @@ public struct SummaryTemplate: Sendable, Equatable, Identifiable {
         self.url = url
     }
 
-    /// The one paragraph dotHear writes when nobody asked for anything else.
+    /// The overview and points dotHear writes when nobody asked for anything else.
     public static let standard = SummaryTemplate(id: "standard", name: "Standard", instructions: "")
 
     public static let oneToOne = SummaryTemplate(
@@ -85,7 +85,7 @@ public struct SummaryTemplate: Sendable, Equatable, Identifiable {
 
     /// What the template is for, in its own first sentence.
     public var gist: String {
-        guard shapes else { return "One short paragraph on what was decided and what is still open" }
+        guard shapes else { return "A short overview, then the points that mattered" }
         let line = instructions.components(separatedBy: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .first { !$0.isEmpty && !$0.hasPrefix("#") }

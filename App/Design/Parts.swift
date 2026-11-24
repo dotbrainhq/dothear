@@ -48,7 +48,10 @@ struct Who: View {
     let speaker: Speaker
     var name: String?
 
-    init(speaker: Speaker) { self.speaker = speaker }
+    init(speaker: Speaker, name: String? = nil) {
+        self.speaker = speaker
+        self.name = name
+    }
 
     init(_ line: TranscriptLine) {
         speaker = line.speaker

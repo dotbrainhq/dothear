@@ -627,7 +627,11 @@ struct ActionRow: View {
                     .foregroundStyle(item.isDone ? Tokens.ink3 : Tokens.ink)
                     .accessibilityHidden(true)
                 if let owner = item.owner {
-                    Who(speaker: owner).frame(width: 38, alignment: .leading)
+                    if let name = item.name {
+                        Who(speaker: owner, name: name)
+                    } else {
+                        Who(speaker: owner).frame(width: 38, alignment: .leading)
+                    }
                 }
                 Text(item.text)
                     .font(.system(size: 14))
@@ -644,7 +648,7 @@ struct ActionRow: View {
         .buttonStyle(.plain)
         .modifier(KeyboardRing(radius: 5))
         .accessibilityLabel(
-            "\(item.owner.map { "\($0.rawValue): " } ?? "")\(item.text)")
+            "\(item.who.map { "\($0): " } ?? "")\(item.text)")
         .accessibilityValue(item.isDone ? "Done" : "Not done")
     }
 }

@@ -149,17 +149,19 @@ public enum MeetingFile {
 
     /// `- [ ] **Me:** Finish the pickup slots`, a task list any Markdown editor can tick.
     private static func row(_ action: ActionItem) -> String {
-        let owner = action.owner.map { "**\($0.rawValue):** " } ?? ""
+        let owner = action.who.map { "**\($0):** " } ?? ""
         return "- [\(action.isDone ? "x" : " ")] \(owner)\(oneLine(action.text))"
     }
 
     private static func action(from row: String) -> ActionItem? {
-        guard let match = row.wholeMatch(of: /- \[( |x|X)\] (?:\*\*(Me|Them):\*\* )?(.+)/) else {
+        guard let match = row.wholeMatch(of: /- \[( |x|X)\] (?:\*\*([^*:]+):\*\* )?(.+)/) else {
             return nil
         }
+        let label = match.2.map(String.init)
+        let speaker = label.flatMap(Speaker.init(rawValue:))
         return ActionItem(
-            text: String(match.3), owner: match.2.flatMap { Speaker(rawValue: String($0)) },
-            isDone: match.1 != " ")
+            text: String(match.3), owner: speaker ?? (label == nil ? nil : .them),
+            name: speaker == nil ? label : nil, isDone: match.1 != " ")
     }
 
     private static func oneLine(_ text: String) -> String {

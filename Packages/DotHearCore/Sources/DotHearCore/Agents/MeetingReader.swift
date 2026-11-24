@@ -191,14 +191,14 @@ public struct MeetingReader: Sendable {
             attendees: meeting.attendees.isEmpty ? nil : meeting.attendees,
             summary: meeting.summary?.text, summaryBy: meeting.summary?.writer,
             actionItems: (meeting.summary?.actions ?? []).map {
-                Page.Action(text: $0.text, owner: $0.owner?.rawValue, done: $0.isDone)
+                Page.Action(text: $0.text, owner: $0.who, done: $0.isDone)
             },
             markedMoments: meeting.markedLines.map(\.plainText),
             transcript: Meeting.plainText(meeting.lines))
     }
 
     private static func row(_ item: ActionItem) -> String {
-        "\(item.owner.map { "\($0.rawValue): " } ?? "")\(item.text)"
+        "\(item.who.map { "\($0): " } ?? "")\(item.text)"
     }
 
     private static func heading(_ page: Page) -> String {

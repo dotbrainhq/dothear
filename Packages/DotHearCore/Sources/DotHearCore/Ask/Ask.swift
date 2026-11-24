@@ -267,7 +267,7 @@ struct AskPicker: Sendable {
         }
 
         static func row(_ item: ActionItem) -> String {
-            "- \(item.owner.map { "\($0.rawValue): " } ?? "")\(item.text)\(item.isDone ? " (done)" : "")"
+            "- \(item.who.map { "\($0): " } ?? "")\(item.text)\(item.isDone ? " (done)" : "")"
         }
 
         /// The line or action item that shares most words with `words`.

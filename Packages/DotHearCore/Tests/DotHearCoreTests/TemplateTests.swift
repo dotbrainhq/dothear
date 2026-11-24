@@ -51,7 +51,7 @@ struct TemplateFileTests {
     @Test func saysWhatItIsForInItsFirstSentence() {
         #expect(supplierCall.gist == "Keep it short.")
         #expect(SummaryTemplate.standUp.gist == "Notes from a short team check-in. One line for each point.")
-        #expect(SummaryTemplate.standard.gist.hasPrefix("One short paragraph"))
+        #expect(SummaryTemplate.standard.gist.hasPrefix("A short overview"))
     }
 
     @Test func standardAsksForNothingOfItsOwn() {
@@ -182,7 +182,7 @@ struct TemplatedSummaryTests {
         #expect(summary.actions.map(\.text) == ["Send the new order by Friday"])
         #expect(writer.asked.count == 2)
         #expect(writer.asked[0].rules.contains("Template:\n# Supplier call"))
-        #expect(writer.asked[1].rules == Summarizer.actionRules)
+        #expect(writer.asked[1].rules == Summarizer.promiseRules)
     }
 
     @Test func theTemplatesOwnWordsAreNotSaidBack() async throws {

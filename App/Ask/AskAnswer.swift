@@ -198,7 +198,7 @@ struct AskSourceRow: View {
                 "\(Text(verbatim: line.timestamp).monospacedDigit().foregroundStyle(Tokens.ink3))  \(Text(verbatim: "\(line.label): \(line.text)"))"
             )
         case .action(let item):
-            Text(verbatim: "Action item\(item.owner.map { ", \($0.rawValue)" } ?? ""): \(item.text)")
+            Text(verbatim: "Action item\(item.who.map { ", \($0)" } ?? ""): \(item.text)")
         case .summary(let words): Text(verbatim: words)
         }
     }

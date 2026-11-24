@@ -108,7 +108,7 @@ struct HomeRail: View {
                         .accessibilityHint("Marks it done in the meeting's file")
                         HStack(spacing: 0) {
                             if let owner = open.item.owner {
-                                Text(owner.rawValue)
+                                Text(open.item.who ?? owner.rawValue)
                                     .font(Tokens.label)
                                     .foregroundStyle(owner == .me ? Tokens.me : Tokens.ink2)
                                 Text(", ").font(Tokens.small).foregroundStyle(Tokens.ink2)
