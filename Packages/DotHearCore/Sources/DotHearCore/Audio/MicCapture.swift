@@ -5,10 +5,11 @@ import AVFoundation
 public final class MicCapture: @unchecked Sendable {
     // All state below is touched on `queue` only.
     private let queue = DispatchQueue(label: "com.dothear.mic")
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private var continuation: AsyncStream<[Float]>.Continuation?
     private var observer: NSObjectProtocol?
     private var voiceProcessing = false
+    private var retries = 0
 
     public init() {}
 
@@ -26,20 +27,12 @@ public final class MicCapture: @unchecked Sendable {
                 continuation = nil
                 throw error
             }
-            observer = NotificationCenter.default.addObserver(
-                forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
-            ) { [weak self] _ in
-                guard let self else { return }
-                queue.async { self.restart() }
-            }
             return stream
         }
     }
 
     public func stop() {
         queue.sync {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-            observer = nil
             halt()
             continuation?.finish()
             continuation = nil
@@ -47,6 +40,12 @@ public final class MicCapture: @unchecked Sendable {
     }
 
     private func run() throws {
+        observer = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            queue.async { self.restart() }
+        }
         let input = engine.inputNode
         if input.isVoiceProcessingEnabled != voiceProcessing {
             try input.setVoiceProcessingEnabled(voiceProcessing)
@@ -55,9 +54,11 @@ public final class MicCapture: @unchecked Sendable {
         guard format.sampleRate > 0, format.channelCount > 0 else {
             throw AudioError("no microphone input")
         }
-        let resampler = try Resampler(from: format)
         let sink = continuation
-        input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in
+        let resampler = Fitted()
+        // No format is asked for: the tap takes the one the device has. Asking for the format
+        // of a device that was just left raises an exception Swift cannot catch.
+        input.installTap(onBus: 0, bufferSize: 2048, format: nil) { buffer, _ in
             sink?.yield(resampler.convert(buffer))
         }
         engine.prepare()
@@ -65,6 +66,8 @@ public final class MicCapture: @unchecked Sendable {
     }
 
     private func halt() {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
     }
@@ -72,7 +75,34 @@ public final class MicCapture: @unchecked Sendable {
     private func restart() {
         guard continuation != nil else { return }
         halt()
-        // A device that is mid-switch can refuse once; the next change notification tries again.
-        try? run()
+        // An engine keeps the formats of the device it started on, so the new device gets a
+        // new engine.
+        engine = AVAudioEngine()
+        do {
+            try run()
+            retries = 0
+        } catch {
+            // A device that is mid-switch can refuse. A stopped engine sends no more change
+            // notifications, so try again shortly, a few times.
+            halt()
+            guard retries < 5 else { return }
+            retries += 1
+            queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.restart() }
+        }
+    }
+
+    /// A resampler made for the format the buffers really arrive in, and made again when
+    /// that changes. Used from the tap's queue only.
+    private final class Fitted: @unchecked Sendable {
+        private var resampler: Resampler?
+        private var format: AVAudioFormat?
+
+        func convert(_ buffer: AVAudioPCMBuffer) -> [Float] {
+            if resampler == nil || format != buffer.format {
+                format = buffer.format
+                resampler = try? Resampler(from: buffer.format)
+            }
+            return resampler?.convert(buffer) ?? []
+        }
     }
 }
