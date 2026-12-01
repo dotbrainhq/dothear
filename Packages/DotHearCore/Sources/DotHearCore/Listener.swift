@@ -58,13 +58,14 @@ public struct Listener: Sendable {
             let heard = Date()
             let length = Double(utterance.samples.count) / Double(SpeechAudio.sampleRate)
             let name = speaker == .them ? names?.name(from: heard.addingTimeInterval(-length), to: heard) : nil
-            guard let text = try? await transcriber.transcribe(utterance.samples), !text.isEmpty
+            guard let (text, confidence) = try? await transcriber.transcribeScored(utterance.samples),
+                !text.isEmpty
             else { return }
             sink.yield(
                 TranscriptLine(
                     id: lineID, speaker: speaker, name: name, text: text,
                     start: Double(utterance.startSample) / Double(SpeechAudio.sampleRate),
-                    isFinal: utterance.isFinal, length: length))
+                    isFinal: utterance.isFinal, length: length, confidence: confidence))
         }
 
         for await samples in source {

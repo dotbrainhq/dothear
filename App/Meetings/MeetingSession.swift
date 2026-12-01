@@ -271,7 +271,10 @@ final class MeetingSession {
     private func hear(_ line: TranscriptLine) {
         var line = line
         if line.speaker == .them { line.start += themOffset }
-        meeting?.hear(line)
+        let earlier = meeting?.lines.suffix(13).filter { $0.id != line.id }.map(\.text) ?? []
+        meeting?.hear(
+            line,
+            isUnknownSpeech: UnknownSpeech.isAll(line.text, confidence: line.confidence, after: earlier))
         // A crash or a dead battery should not cost the whole meeting.
         guard line.isFinal, Date.now.timeIntervalSince(lastAutosave) > 15, var copy = meeting
         else { return }

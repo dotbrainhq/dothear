@@ -3,6 +3,14 @@ import FluidAudio
 /// Turns one utterance of 16 kHz mono audio into text.
 public protocol Transcriber: Sendable {
     func transcribe(_ samples: [Float]) async throws -> String
+    /// The text with how sure the model is of it, 0 to 1. Nil when the model gives no score.
+    func transcribeScored(_ samples: [Float]) async throws -> (text: String, confidence: Float?)
+}
+
+extension Transcriber {
+    public func transcribeScored(_ samples: [Float]) async throws -> (text: String, confidence: Float?) {
+        (try await transcribe(samples), nil)
+    }
 }
 
 /// Parakeet through FluidAudio. Runs on this Mac only.
@@ -21,6 +29,10 @@ public struct ParakeetTranscriber: Transcriber {
     }
 
     public func transcribe(_ samples: [Float]) async throws -> String {
+        try await transcribeScored(samples).text
+    }
+
+    public func transcribeScored(_ samples: [Float]) async throws -> (text: String, confidence: Float?) {
         var audio = samples
         // The model refuses less than a second of audio, so short utterances get quiet added.
         if audio.count < minimumSamples {
@@ -35,6 +47,6 @@ public struct ParakeetTranscriber: Transcriber {
             let checked = await words.rescore(text: text, tokenTimings: timings, audioSamples: audio)
             text = checked?.text ?? text
         }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (text.trimmingCharacters(in: .whitespacesAndNewlines), result.confidence)
     }
 }

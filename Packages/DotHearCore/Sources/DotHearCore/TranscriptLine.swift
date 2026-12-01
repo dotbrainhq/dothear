@@ -19,6 +19,9 @@ public struct TranscriptLine: Sendable, Codable, Equatable, Identifiable {
     public var isFinal: Bool
     /// Seconds of sound behind the line while it is being heard. Not saved with the meeting.
     public var length: TimeInterval = 0
+    /// How sure the speech model was of the text, 0 to 1. Nil when it gave no score. Not
+    /// saved with the meeting.
+    public var confidence: Float?
 
     private enum CodingKeys: String, CodingKey {
         case id, speaker, name, text, start, isFinal
@@ -26,7 +29,7 @@ public struct TranscriptLine: Sendable, Codable, Equatable, Identifiable {
 
     public init(
         id: UUID = UUID(), speaker: Speaker, name: String? = nil, text: String,
-        start: TimeInterval, isFinal: Bool, length: TimeInterval = 0
+        start: TimeInterval, isFinal: Bool, length: TimeInterval = 0, confidence: Float? = nil
     ) {
         self.id = id
         self.speaker = speaker
@@ -35,6 +38,7 @@ public struct TranscriptLine: Sendable, Codable, Equatable, Identifiable {
         self.start = start
         self.isFinal = isFinal
         self.length = length
+        self.confidence = confidence
     }
 
     /// Who to show for this line: the person's name when known, else Me or Them.
