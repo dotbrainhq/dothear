@@ -37,6 +37,35 @@ import Testing
         #expect(look == SpeakerLook(app: "Zoom", speaking: ["Priya Nair"], tiles: 1))
     }
 
+    private func profileTile(_ name: String, apostrophe: String = "'") -> Part {
+        Part(role: "AXTabGroup", description: "\(name), Computer audio unmuted, Video on", parts: [
+            Part(role: "AXImage"), Part(role: "AXButton", description: "View \(name)\(apostrophe)s profile"),
+        ])
+    }
+
+    /// Seen on a seven-person call on 2026-12-01: for someone with a Zoom profile the
+    /// button on the tile reads "View Hana Reed's profile".
+    @Test func aProfileButtonGivesTheNameAlone() {
+        let look = ZoomReader.look(at: window([gallery([tile("Priya Nair"), profileTile("Hana Reed")])]))
+        #expect(look?.speaking == ["Hana Reed"])
+    }
+
+    @Test func aProfileButtonOnATileThatSaysNothingGivesTheNameAlone() {
+        let bare = Part(role: "AXTabGroup", parts: [
+            Part(role: "AXImage"), Part(role: "AXButton", description: "View Leo Marsh's profile"),
+        ])
+        let look = ZoomReader.look(at: window([gallery([tile("Priya Nair"), bare])]))
+        #expect(look?.speaking == ["Leo Marsh"])
+    }
+
+    @Test func yourOwnProfileButtonStillNamesNobody() {
+        let look = ZoomReader.look(at: window([
+            gallery([tile("Priya Nair"), profileTile("Alex", apostrophe: "\u{2019}")]),
+            list(["Alex (Host, me)", "Priya Nair"]),
+        ]))
+        #expect(look == SpeakerLook(app: "Zoom", speaking: [], tiles: 1))
+    }
+
     @Test func theTilesChangePlacesWhenSomeoneElseSpeaks() {
         let look = ZoomReader.look(at: window([gallery([tile("Priya Nair"), tile("Tom Becker")])]))
         #expect(look?.speaking == ["Tom Becker"])

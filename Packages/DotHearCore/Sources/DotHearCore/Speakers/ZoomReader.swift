@@ -86,10 +86,25 @@ public final class ZoomReader: Sendable {
             && part.parts.allSatisfy { $0.role == "AXButton" || $0.role == "AXImage" }
     }
 
+    /// For someone with a Zoom profile the button reads "View Hana Reed's profile", in
+    /// Zoom's language. The tile itself starts with the name and goes on with ", Computer
+    /// audio unmuted", so the name is the start of the tile that the button also holds.
     private static func name(of tile: Part) -> String? {
-        let name = tile.parts.first { $0.role == "AXButton" }?.description
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return name?.isEmpty == false ? name : nil
+        guard let label = tile.parts.first(where: { $0.role == "AXButton" })?.description
+            .trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty
+        else { return nil }
+        let pieces = tile.description.components(separatedBy: ", ")
+        for count in stride(from: pieces.count, to: 0, by: -1) {
+            let start = pieces.prefix(count).joined(separator: ", ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !start.isEmpty, label.contains(start) { return start }
+        }
+        // A tile that says nothing of its own: Zoom's English wording is all there is.
+        for ending in ["'s profile", "\u{2019}s profile"] where label.hasPrefix("View ") && label.hasSuffix(ending) {
+            let name = label.dropFirst(5).dropLast(ending.count)
+            if !name.isEmpty { return String(name) }
+        }
+        return label
     }
 
     /// Zoom's English wording. In another language this never says muted, and the tile's
