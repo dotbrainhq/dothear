@@ -58,7 +58,7 @@ targets:
         # ad hoc signing gets a new identity, and new prompts, every build.
         Debug:
           CODE_SIGN_IDENTITY: "Apple Development"
-          DEVELOPMENT_TEAM: 34N4NNA3QN
+          DEVELOPMENT_TEAM: 26S9FDY3J2
   DotHearCLI:
     type: tool
     platform: macOS
@@ -83,7 +83,7 @@ targets:
       configs:
         Debug:
           CODE_SIGN_IDENTITY: "Apple Development"
-          DEVELOPMENT_TEAM: 34N4NNA3QN
+          DEVELOPMENT_TEAM: 26S9FDY3J2
 schemes:
   dotHear:
     build:
