@@ -3,9 +3,12 @@
 #
 #   scripts/release.sh 1.0.0          Developer ID, notarized: what people download
 #   scripts/release.sh 1.0.0 --dev    Apple Development, not notarized: runs on this Mac only
+#   scripts/release.sh 1.0.0 --resume  carry on after Apple's notary took longer than the wait:
+#                                      the same build, the same submission, nothing sent twice
 #
 # The full release needs, once, on this Mac (nothing secret is in this file):
-#   - a "Developer ID Application" certificate in the login Keychain
+#   - Xcode signed in to the team, and its "Developer ID Application" certificate in the
+#     login Keychain. Xcode does the signing itself (archive, then export), nothing by hand.
 #   - DOTHEAR_TEAM set to that certificate's team
 #   - xcrun notarytool store-credentials $DOTHEAR_NOTARY_PROFILE --apple-id <email> --team-id <team>
 set -euo pipefail
@@ -13,7 +16,7 @@ set -euo pipefail
 version=${1:-}
 mode=${2:-}
 if [[ -z $version || ! $version =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]]; then
-    print -u2 "usage: scripts/release.sh <version, like 1.0.0> [--dev]"
+    print -u2 "usage: scripts/release.sh <version, like 1.0.0> [--dev | --resume]"
     exit 2
 fi
 
@@ -24,8 +27,15 @@ profile=${DOTHEAR_NOTARY_PROFILE:-dothear-notary}
 build=$(git rev-list --count HEAD)
 derived=$root/build/release
 out=$derived/out/$version
-app=$derived/Build/Products/Release/dotHear.app
+archive=$out/dotHear.xcarchive
 dmg=$out/dotHear-$version.dmg
+
+resume=false
+[[ $mode == --resume ]] && resume=true
+if $resume && [[ ! -d $out/export/dotHear.app ]]; then
+    print -u2 "Nothing to resume: there is no exported app in $out."
+    exit 1
+fi
 
 if [[ $mode == --dev ]]; then
     identity="Apple Development"
@@ -49,6 +59,7 @@ fi
 
 step() { print "\n== $1" }
 
+if ! $resume; then
 step "Run the tests"
 mkdir -p $out
 # swift test rewrites the package's pins, so they are kept and put back.
@@ -60,35 +71,50 @@ cp $kept $pins
 tail -1 $out/test.log
 $passed || { print -u2 "The tests failed, so nothing was built. Full log: $out/test.log"; exit 1 }
 
-step "Build $version ($build) with $identity"
+step "Archive $version ($build)"
 xcodegen generate >/dev/null
-# A release never carries get-task-allow: Apple's notary refuses it.
-xcodebuild -project dotHear.xcodeproj -scheme dotHear -configuration Release -derivedDataPath $derived \
+# Apple's own route: Xcode signs the archive itself, then exports it for the way it will be
+# given out. An archive never carries get-task-allow, which Apple's notary refuses.
+xcodebuild archive -project dotHear.xcodeproj -scheme dotHear -configuration Release \
+    -derivedDataPath $derived -archivePath $archive \
     MARKETING_VERSION=$version CURRENT_PROJECT_VERSION=$build \
-    CODE_SIGN_IDENTITY=$identity DEVELOPMENT_TEAM=$team CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+    CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=$team \
     OTHER_CODE_SIGN_FLAGS=--timestamp \
-    clean build >$out/build.log 2>&1 || {
+    >$out/build.log 2>&1 || {
         grep -E "error:" $out/build.log | head -20 >&2 || true
-        print -u2 "The build failed. Full log: $out/build.log"
+        print -u2 "The archive failed. Full log: $out/build.log"
         exit 1
     }
 grep -E "warning: .*sign" $out/build.log || true
-[[ -d $app ]] || { print -u2 "The build did not produce dotHear.app."; exit 1 }
-
-step "Sign Sparkle's helpers"
-# A build that is not an archive leaves these four signed ad hoc, which the notary refuses.
-# Inside out, the way Sparkle's own guide gives it, then the app again over the new seals.
-sparkle=$app/Contents/Frameworks/Sparkle.framework
-if [[ -d $sparkle ]]; then
-    codesign --force --sign $identity --options runtime --timestamp $sparkle/Versions/B/XPCServices/Installer.xpc
-    codesign --force --sign $identity --options runtime --timestamp --preserve-metadata=entitlements \
-        $sparkle/Versions/B/XPCServices/Downloader.xpc
-    codesign --force --sign $identity --options runtime --timestamp $sparkle/Versions/B/Autoupdate
-    codesign --force --sign $identity --options runtime --timestamp $sparkle/Versions/B/Updater.app
-    codesign --force --sign $identity --options runtime --timestamp $sparkle
-    codesign --force --sign $identity --options runtime --timestamp \
-        --preserve-metadata=entitlements,identifier $app
 fi
+
+if $resume; then
+    app=$out/export/dotHear.app
+elif $notarize; then
+    step "Export with $identity"
+    # Xcode signs the app and everything inside it, Sparkle's helpers too.
+    cat >$out/ExportOptions.plist <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>method</key><string>developer-id</string>
+    <key>signingStyle</key><string>automatic</string>
+    <key>teamID</key><string>$team</string>
+</dict>
+</plist>
+PLIST
+    xcodebuild -exportArchive -archivePath $archive -exportPath $out/export \
+        -exportOptionsPlist $out/ExportOptions.plist >$out/export.log 2>&1 || {
+            grep -E "error:" $out/export.log | head -20 >&2 || true
+            print -u2 "The export failed. Full log: $out/export.log"
+            exit 1
+        }
+    app=$out/export/dotHear.app
+else
+    app=$archive/Products/Applications/dotHear.app
+fi
+[[ -d $app ]] || { print -u2 "The build did not produce dotHear.app."; exit 1 }
 
 step "Check the signature"
 codesign --verify --deep --strict --verbose=2 $app 2>&1 | tail -2
@@ -106,19 +132,37 @@ for part in $app/**/*(.x); do
 done
 print "$checked programs signed by team $team"
 
+# Apple's notary can take hours for a new account. The submission's id stays in the log, so
+# --resume asks about that one instead of sending the file again.
 notarize_file() {
-    xcrun notarytool submit $1 --keychain-profile $profile --wait --timeout 30m | tee $out/notary-${1:t}.log | tail -3
-    grep -q "status: Accepted" $out/notary-${1:t}.log || { print -u2 "Notarization didn't pass; see the log: xcrun notarytool log <id> --keychain-profile $profile"; exit 1 }
+    local log=$out/notary-${1:t}.log id=
+    if $resume && [[ -f $log ]]; then id=$(sed -n 's/^ *id: //p' $log | head -1); fi
+    if [[ -n $id ]]; then
+        xcrun notarytool info $id --keychain-profile $profile | tee -a $log | tail -1
+    else
+        xcrun notarytool submit $1 --keychain-profile $profile --wait --timeout 30m | tee $log | tail -3 || true
+    fi
+    grep -q "status: Accepted" $log && return 0
+    if grep -qE "status: (Invalid|Rejected)" $log; then
+        print -u2 "Notarization didn't pass; see the log: xcrun notarytool log <id> --keychain-profile $profile"
+        exit 1
+    fi
+    print -u2 "Apple's notary has not finished yet. Run again later: scripts/release.sh $version --resume"
+    exit 3
 }
 
 if $notarize; then
     step "Notarize the app"
-    ditto -c -k --keepParent $app $out/dotHear.zip
+    $resume || ditto -c -k --keepParent $app $out/dotHear.zip
     notarize_file $out/dotHear.zip
     xcrun stapler staple $app
     spctl --assess --type execute --verbose=2 $app
 fi
 
+# A DMG already sent to Apple is kept as it is: a new one would not be the one they checked.
+if $resume && [[ -f $out/notary-${dmg:t}.log ]]; then
+    step "Keep the DMG already sent"
+else
 step "Pack the DMG"
 # A new folder in the system's temporary space each run, so nothing is ever deleted here.
 stage=$(mktemp -d -t dothear-dmg)
@@ -126,6 +170,7 @@ ditto $app $stage/dotHear.app
 ln -s /Applications $stage/Applications
 hdiutil create -volname dotHear -srcfolder $stage -format UDZO -fs HFS+ -ov $dmg >/dev/null
 codesign --force --sign $identity --timestamp $dmg
+fi
 
 if $notarize; then
     step "Notarize the DMG"
