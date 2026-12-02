@@ -168,11 +168,15 @@ if $resume && [[ -f $out/notary-${dmg:t}.log ]]; then
     step "Keep the DMG already sent"
 else
 step "Pack the DMG"
-# A new folder in the system's temporary space each run, so nothing is ever deleted here.
-stage=$(mktemp -d -t dothear-dmg)
-ditto $app $stage/dotHear.app
-ln -s /Applications $stage/Applications
-hdiutil create -volname dotHear -srcfolder $stage -format UDZO -fs HFS+ -ov $dmg >/dev/null
+# dmgbuild writes the window's look (the picture, where the icons sit, the disk's icon)
+# without opening Finder. It is kept in the build folder, at one fixed version.
+tool=$derived/venv/bin/dmgbuild
+if [[ ! -x $tool ]]; then
+    python3 -m venv $derived/venv
+    $derived/venv/bin/pip install --quiet dmgbuild==1.6.5 2>>$out/build.log \
+        || { print -u2 "Could not install dmgbuild. See $out/build.log"; exit 1 }
+fi
+$tool -s scripts/dmg/settings.py -D settings=$root/scripts/dmg/settings.py -D app=$app dotHear $dmg >/dev/null
 codesign --force --sign $identity --timestamp $dmg
 fi
 
