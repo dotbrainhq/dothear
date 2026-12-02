@@ -40,11 +40,12 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "dotHear listens to your microphone so it can write down what you say. The audio stays on this Mac."
         # Holds the system audio usage text, which has no build setting of its own.
         INFOPLIST_FILE: App/Info.plist
-        # Where updates are listed, and the public key that proves one is dotHear's. Both
-        # are empty until the feed is hosted and the key exists; while either is empty the
-        # app makes no update check at all and shows nothing about updates.
-        SUFeedURL: ""
-        SUPublicEDKey: ""
+        # Where updates are listed, and the public key that proves one is dotHear's. The
+        # private half is in the login Keychain as Sparkle's key for the account "dotbrain";
+        # scripts/release.sh signs with it. While either is empty the app makes no update
+        # check at all and shows nothing about updates.
+        SUFeedURL: "https://dothear.com/appcast.xml"
+        SUPublicEDKey: "ZRsINbLhPq6VpCFnSLUlwugFue63S7UT70CDMK+HnUY="
         ENABLE_HARDENED_RUNTIME: YES
         # The hardened runtime blocks the microphone without this.
         CODE_SIGN_ENTITLEMENTS: App/dotHear.entitlements

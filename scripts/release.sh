@@ -11,6 +11,7 @@
 #     login Keychain. Xcode does the signing itself (archive, then export), nothing by hand.
 #   - DOTHEAR_TEAM set to that certificate's team
 #   - xcrun notarytool store-credentials $DOTHEAR_NOTARY_PROFILE --apple-id <email> --team-id <team>
+#   - Sparkle's update key: generate_keys --account dotbrain (DOTHEAR_UPDATE_KEY for another name)
 set -euo pipefail
 
 version=${1:-}
@@ -25,6 +26,9 @@ cd $root
 profile=${DOTHEAR_NOTARY_PROFILE:-dothear-notary}
 # The build number only goes up: one more for every commit.
 build=$(git rev-list --count HEAD)
+# The update key's name in the Keychain, and the folder on the web the DMG is served from.
+key_account=${DOTHEAR_UPDATE_KEY:-dotbrain}
+downloads=${DOTHEAR_DOWNLOADS:-https://dothear.com/updates}
 derived=$root/build/release
 out=$derived/out/$version
 archive=$out/dotHear.xcarchive
@@ -179,12 +183,40 @@ if $notarize; then
     spctl --assess --type open --context context:primary-signature --verbose=2 $dmg
 fi
 
-# Not in this script yet, because each needs something that does not exist yet:
-#   - the update feed: sign the DMG with Sparkle's sign_update and write its appcast entry.
-#     Needs the update key in the Keychain and a place to host the feed. Until then SUFeedURL
-#     and SUPublicEDKey in project.yml stay empty and the app makes no update check.
-#   - the upload of the DMG, and the git tag for the version. Needs the hosting.
+if $notarize; then
+    step "Sign the update"
+    # The feed the app reads at SUFeedURL. Sparkle takes an update only when this signature,
+    # made with the private key in the Keychain, matches the public key inside the app.
+    sign=$derived/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update
+    [[ -x $sign ]] || { print -u2 "Sparkle's sign_update is missing: $sign"; exit 1 }
+    signed=$($sign --account $key_account $dmg) \
+        || { print -u2 "No update key for the account $key_account in the Keychain."; exit 1 }
+    system=$(sed -n 's/.*macOS: *"\{0,1\}\([0-9.]*\).*/\1/p' project.yml | head -1)
+    cat >$out/appcast.xml <<FEED
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+    <channel>
+        <title>dotHear</title>
+        <link>https://dothear.com</link>
+        <item>
+            <title>$version</title>
+            <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+            <sparkle:version>$build</sparkle:version>
+            <sparkle:shortVersionString>$version</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>$system</sparkle:minimumSystemVersion>
+            <sparkle:releaseNotesLink>https://dothear.com/changelog</sparkle:releaseNotesLink>
+            <enclosure url="$downloads/${dmg:t}" type="application/octet-stream" $signed />
+        </item>
+    </channel>
+</rss>
+FEED
+    xmllint --noout $out/appcast.xml
+fi
+
+# Not in this script yet, because the hosting does not exist yet: the upload of the DMG to
+# $downloads, of appcast.xml to the feed address in project.yml, and the git tag.
 
 step "Done"
 print "DMG: $dmg ($(du -h $dmg | cut -f1))"
+$notarize && print "Feed: $out/appcast.xml"
 $notarize || print "Not notarized (--dev): it opens on this Mac only."
