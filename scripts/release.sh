@@ -9,8 +9,8 @@
 # The full release needs, once, on this Mac (nothing secret is in this file):
 #   - Xcode signed in to the team, and its "Developer ID Application" certificate in the
 #     login Keychain. Xcode does the signing itself (archive, then export), nothing by hand.
-#   - DOTHEAR_TEAM set to that certificate's team
-#   - xcrun notarytool store-credentials $DOTHEAR_NOTARY_PROFILE --apple-id <email> --team-id <team>
+#   - xcrun notarytool store-credentials dotbrain-notary --apple-id <email> --team-id <team>
+#     (DOTHEAR_NOTARY_PROFILE for another name; DOTHEAR_TEAM for a team other than project.yml's)
 #   - Sparkle's update key: generate_keys --account dotbrain (DOTHEAR_UPDATE_KEY for another name)
 set -euo pipefail
 
@@ -23,7 +23,8 @@ fi
 
 root=${0:A:h:h}
 cd $root
-profile=${DOTHEAR_NOTARY_PROFILE:-dothear-notary}
+# The notary sign-in is saved once for all Dotbrain apps, under this name.
+profile=${DOTHEAR_NOTARY_PROFILE:-dotbrain-notary}
 # The build number only goes up: one more for every commit.
 build=$(git rev-list --count HEAD)
 # The update key's name in the Keychain, and the folder on the web the DMG is served from.
@@ -41,15 +42,14 @@ if $resume && [[ ! -d $out/export/dotHear.app ]]; then
     exit 1
 fi
 
+# The team the Debug build already signs with.
+team=${DOTHEAR_TEAM:-$(sed -n 's/.*DEVELOPMENT_TEAM: *//p' project.yml | head -1)}
 if [[ $mode == --dev ]]; then
     identity="Apple Development"
     notarize=false
-    # The team the Debug build already signs with.
-    team=${DOTHEAR_TEAM:-$(sed -n 's/.*DEVELOPMENT_TEAM: *//p' project.yml | head -1)}
 else
     identity="Developer ID Application"
     notarize=true
-    team=${DOTHEAR_TEAM:-}
     [[ -n $team ]] || { print -u2 "Set DOTHEAR_TEAM to the team of the Developer ID certificate."; exit 1 }
     [[ $(security find-identity -v -p codesigning) == *"Developer ID Application"*"($team)"* ]] \
         || { print -u2 "No Developer ID Application certificate for team $team in the Keychain yet."; exit 1 }
@@ -217,8 +217,8 @@ FEED
     xmllint --noout $out/appcast.xml
 fi
 
-# Not in this script yet, because the hosting does not exist yet: the upload of the DMG to
-# $downloads, of appcast.xml to the feed address in project.yml, and the git tag.
+# Not in this script: the upload of the DMG to Cloudflare storage, appcast.xml going on the
+# site, and the git tag. They are done by hand, after the DMG has been opened and looked at.
 
 step "Done"
 print "DMG: $dmg ($(du -h $dmg | cut -f1))"
